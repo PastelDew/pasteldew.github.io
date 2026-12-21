@@ -216,7 +216,510 @@
   }
 
   /* =====================================================================
-   * 2. Step-through: registers and kernel stacks, step by step
+   * Shared helpers for the zoom figures
+   * ===================================================================== */
+  // Magnifier icon; kind is '+', '-' or ''.
+  function icon(kind) {
+    return '<svg class="csv-ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
+      '<circle cx="6.5" cy="6.5" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/>' +
+      '<path d="M10 10l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+      (kind ? '<path d="M4.4 6.5h4.2' + (kind === '+' ? 'M6.5 4.4v4.2' : '') + '" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' : '') +
+      '</svg>';
+  }
+
+  // Copy of fromEl that flies onto toEl (inside root, which is position: relative).
+  function fly(root, fromEl, toEl, cls) {
+    if (reduceMotion || !fromEl || !toEl || !root.animate) return;
+    var rr = root.getBoundingClientRect(), a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    var c = h('div', 'csv-fly' + (cls ? ' ' + cls : ''), fromEl.innerHTML);
+    c.setAttribute('aria-hidden', 'true');
+    c.style.left = (a.left - rr.left) + 'px';
+    c.style.top = (a.top - rr.top) + 'px';
+    c.style.width = a.width + 'px';
+    c.style.height = a.height + 'px';
+    root.appendChild(c);
+    (root._flies = root._flies || []).push(c);
+    var anim = c.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: 'translate(' + (b.left - a.left) + 'px,' + (b.top - a.top) + 'px) scale(' + (b.width / a.width) + ',' + (b.height / a.height) + ')', opacity: 0.85 }
+    ], { duration: 700, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    c._anim = anim;
+    anim.onfinish = anim.oncancel = function () {
+      c.remove();
+      root._flies = (root._flies || []).filter(function (x) { return x !== c; });
+    };
+  }
+
+  function clearFlies(root) {
+    (root._flies || []).slice().forEach(function (c) { if (c._anim) c._anim.cancel(); c.remove(); });
+    root._flies = [];
+  }
+
+  // Prev / play / next / reset buttons shared by the step figures.
+  function stepControls(hint) {
+    var ctr = h('div', 'st-controls');
+    var row = h('div', 'csv-row');
+    var prev = h('button', 'csv-btn', '← 이전');
+    var play = h('button', 'csv-btn is-primary', '자동 재생');
+    var next = h('button', 'csv-btn', '다음 →');
+    var reset = h('button', 'csv-btn', '처음으로');
+    [prev, play, next, reset].forEach(function (b) { b.type = 'button'; row.appendChild(b); });
+    ctr.appendChild(row);
+    if (hint) ctr.appendChild(h('span', 'st-hint', hint));
+    return { el: ctr, prev: prev, play: play, next: next, reset: reset };
+  }
+
+  // Step machine: go(i) renders, autoplay advances, keys move.
+  function stepper(root, n, ctl, render, delay) {
+    var idx = -1, timer = 0, touched = false;
+    function go(i) {
+      i = Math.max(0, Math.min(n - 1, i));
+      var forward = i === idx + 1;
+      idx = i;
+      render(i, forward);
+      ctl.prev.disabled = i === 0;
+      ctl.next.disabled = i === n - 1;
+    }
+    function stop() {
+      clearInterval(timer);
+      timer = 0;
+      ctl.play.textContent = '자동 재생';
+    }
+    function play() {
+      if (timer) return;
+      if (idx >= n - 1) go(0);
+      ctl.play.textContent = '일시정지';
+      timer = setInterval(function () {
+        if (idx >= n - 1) { stop(); return; }
+        go(idx + 1);
+      }, delay);
+    }
+    ctl.prev.addEventListener('click', function () { touched = true; stop(); go(idx - 1); });
+    ctl.next.addEventListener('click', function () { touched = true; stop(); go(idx + 1); });
+    ctl.reset.addEventListener('click', function () { touched = true; stop(); go(0); });
+    ctl.play.addEventListener('click', function () { touched = true; if (timer) stop(); else play(); });
+    root.addEventListener('keydown', function (e) {
+      if (e.defaultPrevented) return;
+      if (e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
+      if (e.key === 'ArrowRight') { touched = true; stop(); go(idx + 1); e.preventDefault(); }
+      if (e.key === 'ArrowLeft') { touched = true; stop(); go(idx - 1); e.preventDefault(); }
+    });
+    return {
+      go: go, stop: stop, play: play,
+      touched: function () { return touched; },
+      touch: function () { touched = true; }
+    };
+  }
+
+  /* =====================================================================
+   * 2. The textbook picture: save A into its PCB, reload B from its PCB
+   * ===================================================================== */
+  function buildBig(fig) {
+    var PC = { a: '0x555555555189', b: '0x5566aa001b42' };
+    var SEGS = [ // id, lane, from %, to %, label
+      ['a1', 'a', 0, 24, 'A 실행'],
+      ['o1-1', 'k', 24, 29, '2'], ['o1-2', 'k', 29, 34, '3'], ['o1-3', 'k', 34, 39, '4'], ['o1-4', 'k', 39, 44, '5'],
+      ['b1', 'b', 44, 56, 'B 실행'],
+      ['o2-1', 'k', 56, 61, '2'], ['o2-2', 'k', 61, 66, '3'], ['o2-3', 'k', 66, 71, '4'], ['o2-4', 'k', 71, 76, '5'],
+      ['a2', 'a', 76, 100, 'A 실행']
+    ];
+    // cpu: [PC owner, registers owner, return address kept by hardware]
+    // pcb: [process state, saved registers: 'a' | 'b' | 'old']
+    var S = [
+      { seg: 'a1', cpu: ['a', 'a', null], pcb: { a: ['실행', 'old'], b: ['준비', 'b'] },
+        t: 'A 실행',
+        n: 'A가 CPU에서 실행 중이다. CPU 레지스터에는 A의 값이 들어 있다. B는 예전에 멈추면서 <b>자기 PCB에 상태를 저장해 두었다</b>. 실행 중인 A의 PCB에 적힌 값은 지난번에 멈췄을 때의 낡은 값이다.' },
+      { seg: 'o1-1', cpu: ['k', 'a', 'a'], pcb: { a: ['실행', 'old'], b: ['준비', 'b'] },
+        t: '② 인터럽트',
+        n: '타이머 인터럽트(또는 시스템 콜)가 걸리면 CPU가 운영체제 코드로 넘어간다. 돌아올 주소(A의 PC)만큼은 <b>하드웨어가 스스로 챙긴다</b>. 나머지 레지스터에는 아직 A의 값이 그대로 남아 있다.' },
+      { seg: 'o1-2', cpu: ['k', 'k', null], pcb: { a: ['준비', 'a'], b: ['준비', 'b'] }, fly: [['cpu-kept', 'a-pc'], ['cpu-regs', 'a-regs']],
+        t: '③ 상태 저장',
+        n: '운영체제가 A의 PC와 레지스터를 <b>A의 PCB에 저장</b>하고, A의 상태를 "실행"에서 "준비"로 바꾼다. 저장이 끝난 레지스터는 이제 운영체제가 마음대로 써도 된다.' },
+      { seg: 'o1-3', cpu: ['k', 'k', null], pcb: { a: ['준비', 'a'], b: ['준비', 'b'] },
+        t: '④ 다음 태스크 선택',
+        n: '스케줄러가 준비 상태인 태스크 중에서 다음 차례를 고른다. 이번에는 B다.' },
+      { seg: 'o1-4', cpu: ['k', 'b', 'b'], pcb: { a: ['준비', 'a'], b: ['실행', 'b'] }, fly: [['b-pc', 'cpu-kept'], ['b-regs', 'cpu-regs']],
+        t: '⑤ 상태 복원',
+        n: 'B의 PCB에 저장해 둔 값을 CPU에 다시 넣는다. 메모리 관리 정보도 B의 것으로 바꿔서, 이제부터 주소는 B의 메모리를 가리킨다.' },
+      { seg: 'b1', cpu: ['b', 'b', null], pcb: { a: ['준비', 'a'], b: ['실행', 'old'] },
+        t: 'B 실행',
+        n: '돌아갈 주소가 PC에 들어가는 순간 B는 <b>예전에 멈췄던 바로 그 지점부터</b> 이어서 실행한다. B 입장에서는 아무 일도 없었다.' },
+      { seg: 'o2-1', cpu: ['k', 'b', 'b'], pcb: { a: ['준비', 'a'], b: ['실행', 'old'] },
+        t: '② 인터럽트',
+        n: 'B의 차례에도 인터럽트가 온다. 이번에는 하드웨어가 B의 PC를 챙긴다.' },
+      { seg: 'o2-2', cpu: ['k', 'k', null], pcb: { a: ['준비', 'a'], b: ['준비', 'b'] }, fly: [['cpu-kept', 'b-pc'], ['cpu-regs', 'b-regs']],
+        t: '③ 상태 저장',
+        n: '이번에는 B의 상태를 B의 PCB에 저장한다.' },
+      { seg: 'o2-3', cpu: ['k', 'k', null], pcb: { a: ['준비', 'a'], b: ['준비', 'b'] },
+        t: '④ 다음 태스크 선택',
+        n: '다음은 다시 A다.' },
+      { seg: 'o2-4', cpu: ['k', 'a', 'a'], pcb: { a: ['실행', 'a'], b: ['준비', 'b'] }, fly: [['a-pc', 'cpu-kept'], ['a-regs', 'cpu-regs']],
+        t: '⑤ 상태 복원',
+        n: 'A의 PCB에서 값을 꺼내 CPU에 넣는다.' },
+      { seg: 'a2', cpu: ['a', 'a', null], pcb: { a: ['실행', 'old'], b: ['준비', 'b'] },
+        t: 'A 실행',
+        n: 'A가 멈췄던 곳부터 이어 간다. 이 왕복이 코어마다 1초에 수백~수천 번 일어난다. 이어지는 장에서는 ②~⑤ 칸을 하나씩 돋보기로 확대해 본다.' }
+    ];
+
+    var root = h('div', 'bg');
+    root.innerHTML =
+      '<div class="csv-head"><span class="csv-title">교과서의 그림: A → B → A</span>' +
+      '<span class="csv-legend"><span><i style="background:var(--a)"></i>A</span><span><i style="background:var(--b)"></i>B</span>' +
+      '<span><i style="background:var(--k)"></i>운영체제</span></span></div>';
+
+    var lanes = h('div', 'bg-lanes');
+    var segEls = {};
+    [['a', 'A'], ['k', '운영체제'], ['b', 'B']].forEach(function (ln) {
+      var row = h('div', 'bg-lane');
+      row.appendChild(h('div', 'bg-name', ln[1]));
+      var track = h('div', 'bg-track');
+      SEGS.forEach(function (sg) {
+        if (sg[1] !== ln[0]) return;
+        var el = h('div', 'bg-seg s-' + sg[1], '<span>' + esc(sg[4]) + '</span>');
+        el.style.left = sg[2] + '%';
+        el.style.width = (sg[3] - sg[2]) + '%';
+        track.appendChild(el);
+        segEls[sg[0]] = el;
+      });
+      row.appendChild(track);
+      lanes.appendChild(row);
+    });
+    root.appendChild(lanes);
+    root.appendChild(h('div', 'bg-key',
+      '<span><b class="csv-num">2</b>인터럽트</span><span><b class="csv-num">3</b>상태 저장</span>' +
+      '<span><b class="csv-num">4</b>다음 태스크 선택</span><span><b class="csv-num">5</b>상태 복원</span>'));
+
+    var head = h('div', 'st-stephead');
+    var count = h('span', 'st-count');
+    var title = h('span', 'st-title');
+    head.appendChild(count);
+    head.appendChild(title);
+    root.appendChild(head);
+    var narr = h('div', 'st-desc bg-narr');
+    narr.setAttribute('aria-live', 'polite');
+    root.appendChild(narr);
+
+    // CPU and the two PCBs.
+    var board = h('div', 'bg-board');
+    function row(label, key) {
+      var r = h('div', 'bg-row', '<span class="bg-k">' + esc(label) + '</span><span class="bg-v" data-key="' + key + '"></span>');
+      return r;
+    }
+    var cpu = h('div', 'bg-card bg-cpu', '<h5>CPU</h5>');
+    cpu.appendChild(row('PC', 'cpu-pc'));
+    cpu.appendChild(row('레지스터', 'cpu-regs'));
+    cpu.appendChild(row('돌아갈 주소', 'cpu-kept'));
+    board.appendChild(cpu);
+    var pcbEls = {};
+    ['a', 'b'].forEach(function (w) {
+      var c = h('div', 'bg-card bg-pcb g-' + w, '<h5>' + w.toUpperCase() + '의 PCB <small>리눅스: task_struct</small></h5>');
+      c.appendChild(row('프로세스 상태', w + '-state'));
+      c.appendChild(row('프로그램 카운터', w + '-pc'));
+      c.appendChild(row('CPU 레지스터', w + '-regs'));
+      c.appendChild(h('div', 'bg-row is-static', '<span class="bg-k">스케줄링 정보</span><span class="bg-v">우선순위, 실행 시간</span>'));
+      c.appendChild(h('div', 'bg-row is-static', '<span class="bg-k">메모리 관리 정보</span><span class="bg-v">페이지 테이블 위치</span>'));
+      c.appendChild(h('div', 'bg-row is-static', '<span class="bg-k">I/O 상태 정보</span><span class="bg-v">열린 파일 목록</span>'));
+      board.appendChild(c);
+      pcbEls[w] = c;
+    });
+    root.appendChild(board);
+
+    var zoom = h('div', 'bg-zoom');
+    zoom.innerHTML = '<span class="bg-zoom-label">' + icon('+') + '확대해 볼 곳</span>' +
+      '<a href="#state">③에서 저장하는 "레지스터"는 무엇인가 <small>3장</small></a>' +
+      '<a href="#pcb">PCB는 리눅스에서 어디에 있나 <small>4장</small></a>' +
+      '<a href="#registers">②~⑤를 레지스터 단으로 <small>5장</small></a>' +
+      '<a href="#cr3">메모리 관리 정보와 CR3 <small>6장</small></a>';
+    root.appendChild(zoom);
+
+    var ctl = stepControls('← → 키로도 넘길 수 있다');
+    root.appendChild(ctl.el);
+    root.tabIndex = -1;
+    mount(fig, root);
+
+    var vals = {};
+    root.querySelectorAll('[data-key]').forEach(function (el) { vals[el.getAttribute('data-key')] = el; });
+
+    function setVal(key, text, owner, landing) {
+      var el = vals[key];
+      el.textContent = text;
+      el.className = 'bg-v' + (owner ? ' own-' + owner : '') + (landing ? ' is-landing' : '');
+    }
+
+    function render(i, forward) {
+      var s = S[i];
+      clearFlies(root);
+      count.textContent = (i + 1) + ' / ' + S.length;
+      title.textContent = s.t;
+      narr.innerHTML = s.n;
+      var cur = -1;
+      SEGS.forEach(function (sg, k) { if (sg[0] === s.seg) cur = k; });
+      SEGS.forEach(function (sg, k) {
+        var el = segEls[sg[0]];
+        el.classList.toggle('is-past', k < cur);
+        el.classList.toggle('is-current', k === cur);
+      });
+      var animate = forward && s.fly && !reduceMotion;
+      var landing = {};
+      if (animate) s.fly.forEach(function (f) {
+        var w = f[0].charAt(1) === '-' ? f[0].charAt(0) : f[1].charAt(0);
+        landing[f[1]] = true;
+        fly(root, vals[f[0]], vals[f[1]], 'own-' + w);
+      });
+      setVal('cpu-pc', s.cpu[0] === 'k' ? '운영체제 코드' : PC[s.cpu[0]], s.cpu[0], landing['cpu-pc']);
+      setVal('cpu-regs', s.cpu[1] === 'k' ? '운영체제가 사용 중' : s.cpu[1].toUpperCase() + '의 값', s.cpu[1], landing['cpu-regs']);
+      setVal('cpu-kept', s.cpu[2] ? PC[s.cpu[2]] : '—', s.cpu[2] || '', landing['cpu-kept']);
+      ['a', 'b'].forEach(function (w) {
+        var p = s.pcb[w];
+        setVal(w + '-state', p[0], p[0] === '실행' ? w : '', false);
+        setVal(w + '-pc', p[1] === 'old' ? '(낡은 값)' : PC[w], p[1] === 'old' ? 'old' : w, landing[w + '-pc']);
+        setVal(w + '-regs', p[1] === 'old' ? '(낡은 값)' : w.toUpperCase() + '의 값', p[1] === 'old' ? 'old' : w, landing[w + '-regs']);
+        pcbEls[w].classList.toggle('is-running', p[0] === '실행');
+      });
+    }
+
+    var sm = stepper(root, S.length, ctl, render, 2600);
+    sm.go(0);
+    var seen = false;
+    whenVisible(fig, function () {
+      if (!seen && !reduceMotion && !sm.touched()) { seen = true; sm.play(); }
+    }, sm.stop);
+  }
+
+  /* =====================================================================
+   * 3. Zoom 1: the textbook CPU, then the same CPU at x86-64 magnification
+   * ===================================================================== */
+  function buildCpu(fig) {
+    var REGS = [
+      ['PC', '프로그램 카운터'], ['IR', '명령어 레지스터'],
+      ['MAR', '메모리 주소 레지스터'], ['MBR', '메모리 버퍼 레지스터'],
+      ['AC', '누산기'], ['FR', '플래그 레지스터'],
+      ['SP', '스택 포인터']
+    ];
+    var MEM = [
+      ['프로그램', [['100', 'LOAD 200'], ['101', 'ADD 201'], ['102', 'STORE 202']]],
+      ['데이터', [['200', '5'], ['201', '7']]],
+      ['인터럽트 처리 루틴 (운영체제)', [['300', 'ISR 시작']]],
+      ['스택', [['3FF', '']]]
+    ];
+    var PH = ['인출', '실행', '인터럽트 검사', '인터럽트 사이클', '운영체제로'];
+
+    var v = { PC: '101', IR: 'LOAD 200', MAR: '200', MBR: '5', AC: '5', FR: 'Z=0', SP: '3FF' };
+    var m3ff = '';
+    var steps = [];
+    function snap(o) {
+      o.v = JSON.parse(JSON.stringify(v));
+      o.m3ff = m3ff;
+      steps.push(o);
+    }
+    snap({ ph: -1, uop: '다음 명령어를 실행할 차례', src: [], dst: [], mem: '101',
+      n: '방금 <code>LOAD 200</code>을 끝내 AC에 5가 들어 있다. PC는 다음 명령어가 있는 101번지를 가리킨다. 이제 <code>ADD 201</code>(201번지 값을 AC에 더하라) 한 개가 실행되는 과정을 마이크로 연산 단위로 보자.' });
+    v.MAR = '101';
+    snap({ ph: 0, uop: 't1: MAR ← PC', src: ['PC'], dst: ['MAR'], bus: 'addr', mem: '101',
+      n: 'PC의 주소를 MAR로 옮긴다. 메모리는 MAR에 든 주소만 본다.' });
+    v.MBR = 'ADD 201'; v.PC = '102';
+    snap({ ph: 0, uop: 't2: MBR ← M[MAR],  PC ← PC + 1', src: ['MAR'], dst: ['MBR', 'PC'], bus: 'data', mem: '101',
+      n: '메모리가 101번지의 명령어를 데이터 버스로 보내 MBR에 담는다. 그사이 PC는 다음 명령어를 가리키도록 1 늘어난다.' });
+    v.IR = 'ADD 201';
+    snap({ ph: 0, uop: 't3: IR ← MBR', src: ['MBR'], dst: ['IR'],
+      n: '명령어를 IR에 넣고 해독한다. "201번지의 값을 AC에 더하라"는 뜻이다.' });
+    v.MAR = '201';
+    snap({ ph: 1, uop: 't1: MAR ← IR(주소 부분)', src: ['IR'], dst: ['MAR'], bus: 'addr', mem: '201',
+      n: '명령어의 주소 부분(201)을 MAR에 넣는다.' });
+    v.MBR = '7';
+    snap({ ph: 1, uop: 't2: MBR ← M[MAR]', src: ['MAR'], dst: ['MBR'], bus: 'data', mem: '201',
+      n: '201번지의 값 7을 읽어 MBR에 담는다.' });
+    v.AC = '12';
+    snap({ ph: 1, uop: 't3: AC ← AC + MBR', src: ['AC', 'MBR'], dst: ['AC', 'FR'], alu: true,
+      n: 'ALU가 5 + 7을 계산해 AC에 12를 넣고, 결과에 맞춰 플래그(0인지, 음수인지 등)도 갱신한다.' });
+    snap({ ph: 2, uop: '명령어 경계: 인터럽트 요청이 있나?', src: [], dst: [], irq: true, live: ['PC', 'AC', 'FR', 'SP'], spent: ['IR', 'MAR', 'MBR'],
+      n: '<b>명령어 하나가 끝났다.</b> CPU는 다음 명령어를 인출하기 전에 인터럽트 요청을 확인하는데, 타이머가 요청을 걸어 두었다. 이 순간 IR·MAR·MBR은 <b>방금 끝난 명령어를 처리하느라 잠깐 쓴 값</b>이라 버려도 된다. 다음 명령어로 이어지는 값은 PC·AC·FR·SP뿐이다.' });
+    v.MBR = '102';
+    snap({ ph: 3, uop: 't1: MBR ← PC', src: ['PC'], dst: ['MBR'], irq: true,
+      n: '인터럽트 사이클이 시작된다. 돌아올 주소인 PC 값(102)을 MBR로 옮긴다. MBR에 있던 값은 덮어써도 상관없다.' });
+    v.MAR = '3FF'; v.PC = '300';
+    snap({ ph: 3, uop: 't2: MAR ← SP,  PC ← ISR 주소', src: ['SP'], dst: ['MAR', 'PC'], irq: true,
+      n: '저장할 위치(스택 꼭대기 3FF)를 MAR에 넣고, PC를 인터럽트 처리 루틴(ISR)의 시작 주소 300으로 바꾼다.' });
+    m3ff = '102'; v.SP = '3FE';
+    snap({ ph: 3, uop: 't3: M[MAR] ← MBR,  SP ← SP − 1', src: ['MBR'], dst: ['SP'], bus: 'data', mem: '3FF', memw: true, irq: true,
+      n: '돌아올 주소 102가 스택에 저장된다. <b>하드웨어가 하는 일은 여기까지다.</b>' });
+    snap({ ph: 4, uop: '다음 인출부터 운영체제 코드', src: [], dst: [], save: ['AC', 'FR'], mem: '300',
+      n: 'PC가 300번지를 가리키니 다음 인출부터는 운영체제 코드가 실행된다. 하드웨어가 챙긴 건 PC 하나뿐이다. AC·FR처럼 프로그램이 쓰던 나머지 값은 <b>운영체제 코드가 직접 저장</b>한다. 이것이 2장 그림의 ③ "상태 저장"이다. 이제 이 CPU를 x86-64 배율로 확대해 보자.' });
+
+    var root = h('div', 'cp');
+    var headEl = h('div', 'csv-head');
+    headEl.appendChild(h('span', 'csv-title', '교과서 CPU에서 명령어 하나, 그리고 인터럽트'));
+    var modeRow = h('div', 'csv-row cp-modes');
+    var bTb = h('button', 'csv-btn', '교과서 CPU');
+    var bX86 = h('button', 'csv-btn', icon('+') + 'x86-64로 확대');
+    [bTb, bX86].forEach(function (b) { b.type = 'button'; modeRow.appendChild(b); });
+    headEl.appendChild(modeRow);
+    root.appendChild(headEl);
+
+    // ---- textbook view ----
+    var tb = h('div', 'cp-tb');
+    var phases = h('div', 'st-phases');
+    var phEls = PH.map(function (p) { var e = h('span', 'csv-phase is-static', esc(p)); phases.appendChild(e); return e; });
+    tb.appendChild(phases);
+
+    var boardEl = h('div', 'cp-board');
+    var cpuBox = h('div', 'cp-cpu', '<div class="cp-label">CPU</div>');
+    var regGrid = h('div', 'cp-regs');
+    var regEls = {};
+    REGS.forEach(function (r) {
+      var e = h('div', 'cp-reg', '<span class="n">' + r[0] + '</span><span class="d">' + esc(r[1]) + '</span><b class="v"></b>');
+      e.setAttribute('data-k', r[0]);
+      regGrid.appendChild(e);
+      regEls[r[0]] = e;
+    });
+    var alu = h('div', 'cp-alu', 'ALU');
+    regGrid.appendChild(alu);
+    cpuBox.appendChild(regGrid);
+    var irqEl = h('div', 'cp-irq', '인터럽트 요청');
+    cpuBox.appendChild(irqEl);
+    boardEl.appendChild(cpuBox);
+
+    var bus = h('div', 'cp-bus', '<span class="cp-bus-a">주소 버스 →</span><span class="cp-bus-d">데이터 버스 ↔</span>');
+    boardEl.appendChild(bus);
+
+    var memBox = h('div', 'cp-mem', '<div class="cp-label">메모리</div>');
+    var memEls = {};
+    MEM.forEach(function (sec) {
+      memBox.appendChild(h('div', 'cp-memsec', esc(sec[0])));
+      sec[1].forEach(function (c) {
+        var e = h('div', 'cp-memrow', '<span class="a">' + c[0] + '</span><span class="c">' + esc(c[1]) + '</span>');
+        memBox.appendChild(e);
+        memEls[c[0]] = e;
+      });
+    });
+    boardEl.appendChild(memBox);
+    tb.appendChild(boardEl);
+
+    var uop = h('div', 'cp-uop');
+    tb.appendChild(uop);
+    var narr = h('div', 'st-desc');
+    narr.setAttribute('aria-live', 'polite');
+    tb.appendChild(narr);
+    var ctl = stepControls('← → 키로도 넘길 수 있다');
+    var cta = h('button', 'csv-btn cp-cta', icon('+') + '이 CPU를 x86-64로 확대');
+    cta.type = 'button';
+    ctl.el.firstChild.appendChild(cta);
+    tb.appendChild(ctl.el);
+    root.appendChild(tb);
+
+    // ---- x86-64 view ----
+    var GPR = ['RAX', 'RBX', 'RCX', 'RDX', 'RSI', 'RDI', 'RBP', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15'];
+    var x86 = h('div', 'cp-x86');
+    x86.innerHTML =
+      '<div class="lx-sec lx-vis"><h5>프로그램이 보는 레지스터 <small>x86-64 명령어 집합 · 저장 대상</small></h5>' +
+        '<div class="lx-map" data-k="PC"><span class="from">PC</span><span class="ar">→</span><b>RIP</b><small>Instruction Pointer. 이름만 다르다</small></div>' +
+        '<div class="lx-map" data-k="FR"><span class="from">FR</span><span class="ar">→</span><b>RFLAGS</b><small>플래그 + 인터럽트 허용(IF) 같은 제어 비트</small></div>' +
+        '<div class="lx-map" data-k="SP"><span class="from">SP</span><span class="ar">→</span><b>RSP</b><small>스택 포인터</small></div>' +
+        '<div class="lx-map lx-gpr" data-k="AC"><span class="from">AC</span><span class="ar">→</span><span class="lx-chips">' +
+          GPR.map(function (g) { return '<b class="lx-new">' + g + '</b>'; }).join('') +
+        '</span><small>누산기 하나 대신 범용 레지스터 16개(RSP 포함). RAX의 A가 Accumulator다</small></div>' +
+      '</div>' +
+      '<div class="lx-sec lx-sys"><h5>교과서 CPU에 없던 것 <small>운영체제용 레지스터와 확장 레지스터 · 저장 대상</small></h5>' +
+        '<div class="lx-row lx-new"><span class="lx-chips"><b>CS</b><b>SS</b><b>DS</b><b>ES</b><b>FS</b><b>GS</b></span><small>세그먼트. CS의 하위 2비트가 현재 권한(사용자 3, 커널 0)</small></div>' +
+        '<div class="lx-row lx-new"><span class="lx-chips"><b>FS.base</b><b>GS.base</b></span><small>스레드 로컬 저장소, CPU별 데이터 포인터</small></div>' +
+        '<div class="lx-row lx-new"><span class="lx-chips"><b>CR3</b></span><small>페이지 테이블 위치 = PCB의 "메모리 관리 정보"</small></div>' +
+        '<div class="lx-row lx-new"><span class="lx-chips"><b>XMM/YMM/ZMM</b><b>x87</b><b>MXCSR</b></span><small>실수·SIMD 연산용. 응용 프로그램이 직접 쓰고, 많으면 수 KB다</small></div>' +
+      '</div>' +
+      '<div class="lx-sec lx-hid"><h5>프로그램에 안 보이는 것 <small>저장하지 않음</small></h5>' +
+        '<div class="lx-row"><span class="lx-chips"><b data-k="IR">IR</b><b data-k="MAR">MAR</b><b data-k="MBR">MBR</b></span></div>' +
+        '<p class="lx-new">실제 CPU에도 명령어 디코더, 로드·스토어 버퍼처럼 비슷한 일을 하는 회로가 있다. 하지만 명령어로 가리킬 이름이 없다. 대신 CPU는 인터럽트를 받을 때 이름 있는 레지스터의 값을 명령어가 순서대로 끝난 것과 똑같이 맞춰 준다(정밀 인터럽트). 그래서 운영체제는 내부 회로를 저장할 필요가 없다.</p>' +
+        '<p class="lx-new">더 들여다보면 Haswell 코어에는 정수용 물리 레지스터만 160개가 넘는다. RAX…R15는 그 위에 붙인 이름표이고, 실행 중에 계속 다른 물리 레지스터로 옮겨 붙는다(레지스터 리네이밍).</p>' +
+      '</div>';
+    root.appendChild(x86);
+    root.tabIndex = -1;
+    mount(fig, root);
+
+    function render(i) {
+      var s = steps[i];
+      phEls.forEach(function (e, k) {
+        e.classList.toggle('is-active', k === s.ph);
+        e.classList.toggle('is-done', k < s.ph);
+      });
+      REGS.forEach(function (r) {
+        var k = r[0], e = regEls[k];
+        e.querySelector('.v').textContent = s.v[k];
+        e.classList.toggle('is-src', s.src.indexOf(k) >= 0);
+        e.classList.remove('is-dst');
+        if (s.dst.indexOf(k) >= 0) { void e.offsetWidth; e.classList.add('is-dst'); }
+        e.classList.toggle('is-live', !!(s.live && s.live.indexOf(k) >= 0));
+        e.classList.toggle('is-spent', !!(s.spent && s.spent.indexOf(k) >= 0));
+        e.classList.toggle('is-save', !!(s.save && s.save.indexOf(k) >= 0));
+      });
+      alu.classList.toggle('is-on', !!s.alu);
+      irqEl.classList.toggle('is-on', !!s.irq);
+      bus.querySelector('.cp-bus-a').classList.toggle('is-on', s.bus === 'addr');
+      bus.querySelector('.cp-bus-d').classList.toggle('is-on', s.bus === 'data');
+      Object.keys(memEls).forEach(function (a) {
+        memEls[a].classList.toggle('is-hl', s.mem === a);
+      });
+      var c3 = memEls['3FF'];
+      c3.querySelector('.c').textContent = s.m3ff ? s.m3ff + '  (돌아올 주소)' : '';
+      c3.classList.remove('is-dst');
+      if (s.memw) { void c3.offsetWidth; c3.classList.add('is-dst'); }
+      uop.innerHTML = '<span class="cp-count">' + (i + 1) + ' / ' + steps.length + '</span>' + esc(s.uop);
+      narr.innerHTML = s.n;
+      cta.hidden = i !== steps.length - 1;
+    }
+
+    var sm = stepper(tb, steps.length, ctl, render, 2400);
+    sm.go(0);
+
+    var mode = 'tb';
+    function keyRects(scope) {
+      var out = {};
+      scope.querySelectorAll('[data-k]').forEach(function (e) { out[e.getAttribute('data-k')] = e.getBoundingClientRect(); });
+      return out;
+    }
+    function setMode(m, user) {
+      if (m === mode && user !== 'init') return;
+      var from = mode === 'tb' ? keyRects(tb) : keyRects(x86);
+      var visibleBefore = root.getBoundingClientRect().height > 0;
+      mode = m;
+      root.classList.toggle('is-x86', m === 'x86');
+      bTb.setAttribute('aria-pressed', String(m === 'tb'));
+      bX86.setAttribute('aria-pressed', String(m === 'x86'));
+      if (m === 'x86') sm.stop();
+      if (user && user !== 'init') sm.touch();
+      if (user === 'init' || reduceMotion || !root.animate || !visibleBefore) return;
+      var scope = m === 'tb' ? tb : x86;
+      scope.querySelectorAll('[data-k]').forEach(function (e) {
+        var a = from[e.getAttribute('data-k')];
+        var b = e.getBoundingClientRect();
+        if (!a || !b.width || !a.width) return;
+        e.animate([
+          { transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + (a.width / b.width) + ',' + (a.height / b.height) + ')' },
+          { transform: 'none' }
+        ], { duration: 620, easing: 'cubic-bezier(.25,.8,.25,1)' });
+      });
+      var news = scope.querySelectorAll(m === 'x86' ? '.lx-new, .lx-sec h5' : '.cp-mem, .cp-bus, .cp-alu, .cp-uop, .st-phases');
+      Array.prototype.forEach.call(news, function (e, k) {
+        e.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 360, delay: 260 + k * 28, easing: 'ease-out', fill: 'backwards' });
+      });
+      if (user) {
+        var top = root.getBoundingClientRect().top;
+        if (top < 0) window.scrollBy(0, top - 90);
+      }
+    }
+    bTb.addEventListener('click', function () { setMode('tb', true); });
+    bX86.addEventListener('click', function () { setMode('x86', true); });
+    cta.addEventListener('click', function () { setMode('x86', true); bX86.focus({ preventScroll: true }); });
+    setMode('tb', 'init');
+
+    var seen = false;
+    whenVisible(fig, function () {
+      if (!seen && !reduceMotion && mode === 'tb' && !sm.touched()) { seen = true; sm.play(); }
+    }, sm.stop);
+  }
+
+  /* =====================================================================
+   * 5. Zoom 3 — step-through: registers and kernel stacks, step by step
    * ===================================================================== */
   // Example values. Kernel stack addresses: ffffc900 + low 32 bits.
   var TOP_A = 0x00a4c000, TOP_B = 0x00b5c000;
@@ -247,12 +750,14 @@
   };
   var GPR15 = ['RDI', 'RSI', 'RDX', 'RCX', 'RAX', 'R8', 'R9', 'R10', 'R11', 'RBX', 'RBP', 'R12', 'R13', 'R14', 'R15'];
   var CALLEE = ['RBP', 'RBX', 'R12', 'R13', 'R14', 'R15'];
+  // [name, gap before, textbook name]
   var REG_ROWS = [
-    ['RIP'], ['RSP'], ['RFLAGS'], ['CS'], ['SS'],
-    ['RAX', 1], ['RDI'], ['RSI'],
+    ['RIP', 0, 'PC'], ['RSP', 0, 'SP'], ['RFLAGS', 0, 'FR'], ['CS'], ['SS'],
+    ['RAX', 1], ['RCX'], ['RDX'], ['RSI'], ['RDI'], ['R8'], ['R9'], ['R10'], ['R11'],
     ['RBX', 1], ['RBP'], ['R12'], ['R13'], ['R14'], ['R15'],
     ['CR3', 1], ['GS.base'], ['FS.base'], ['FPU']
   ];
+  var CALLER = ['RAX', 'RCX', 'RDX', 'RSI', 'RDI', 'R8', 'R9', 'R10', 'R11'];
 
   function frameFor(who) {
     // A full kernel stack of a task that was preempted from user mode.
@@ -279,7 +784,7 @@
 
   function regs(owner) {
     var u = USER[owner], r = {};
-    ['RIP', 'RSP', 'RFLAGS', 'CS', 'SS', 'RAX', 'RDI', 'RSI', 'RBX', 'RBP', 'R12', 'R13', 'R14', 'R15'].forEach(function (n) {
+    ['RIP', 'RSP', 'RFLAGS', 'CS', 'SS'].concat(GPR15).forEach(function (n) {
       r[n] = [u[n], owner];
     });
     r.CR3 = [CR3[owner], owner];
@@ -404,7 +909,15 @@
       '	iretq                     ; RIP, CS, RFLAGS, RSP, SS 복원'], 'asm']
   };
 
-  var PHASES = ['사용자 모드', '인터럽트 진입', '스케줄러', '주소 공간', '스택 교체', '복귀'];
+  // The textbook's six boxes; each step below says which box it belongs to (stg).
+  var STAGES = [
+    ['A 실행', '사용자 모드'],
+    ['인터럽트', 'CPU가 5칸을 push'],
+    ['A의 상태 저장', 'pt_regs, inactive_task_frame'],
+    ['다음 태스크 선택', '스케줄러 틱, schedule()'],
+    ['B의 상태 복원', 'CR3, RSP 교체, pop'],
+    ['B 실행', 'iretq']
+  ];
 
   function buildSteps() {
     var s = {
@@ -435,14 +948,14 @@
 
     var fa = frameFor('a');
 
-    snap({ ph: 0, code: 'userA', hl: [1], title: 'A가 사용자 모드에서 실행 중',
+    snap({ ph: 0, stg: 0, code: 'userA', hl: [1], title: 'A가 사용자 모드에서 실행 중',
       desc: '지금 CPU 레지스터는 전부 A의 값이다(파란 점). 오른쪽의 B는 예전에 선점당하면서 <b>자기 커널 스택에 레지스터를 남겨 두고</b> 멈춰 있다. <code>B.thread.sp</code>가 그 더미의 꼭대기를 가리킨다.' });
 
     // 1. Timer interrupt arrives, CPU switches to the kernel stack.
     set('RSP', kaddr(TOP_A), 'k');
     s.rspOn = 'a';
     s.mode = 0;
-    snap({ ph: 1, code: 'hw', hl: [0, 1, 2], title: '타이머 인터럽트: 커널 스택으로',
+    snap({ ph: 1, stg: 1, code: 'hw', hl: [0, 1, 2], title: '타이머 인터럽트: 커널 스택으로',
       desc: 'Local APIC 타이머가 벡터 <code>0xec</code> 인터럽트를 건다. CPU는 하던 명령을 끝내고, 권한이 3→0으로 바뀌므로 <b>TSS에 적힌 RSP0으로 스택을 바꾼다</b>. 사용자 스택은 신뢰할 수 없기 때문이다. (요즘 리눅스에서 RSP0은 CPU별 엔트리 스택이고, 곧 A의 커널 스택으로 옮겨 탄다. 그림은 그 결과만 보여 준다.)' });
 
     // 2. Hardware frame.
@@ -453,7 +966,7 @@
     set('SS', '0000', 'k');
     set('RFLAGS', '0000000000000046', 'k');
     s.irq = 0;
-    snap({ ph: 1, code: 'hw', hl: [3, 4, 5, 6, 7, 8, 9], title: 'CPU가 하드웨어 프레임 5칸을 push',
+    snap({ ph: 1, stg: 1, code: 'hw', hl: [3, 4, 5, 6, 7, 8, 9], title: 'CPU가 하드웨어 프레임 5칸을 push',
       desc: 'CPU가 직접 <code>SS, RSP, RFLAGS, CS, RIP</code>를 커널 스택에 쌓는다. 이 다섯 개가 있어야 나중에 <code>iretq</code> 한 번으로 사용자 모드에 돌아갈 수 있다. 그리고 IDT에서 찾은 핸들러로 점프한다. CS는 커널 코드(<code>0x10</code>)가 되고, 64비트 모드 규칙에 따라 SS는 널 셀렉터가 되며, IF가 꺼져 다른 인터럽트가 끼어들지 못한다.' });
 
     // 3. pt_regs: orig_ax + 15 GPRs, swapgs, registers cleared.
@@ -466,14 +979,15 @@
     set('GS.base', 'ffff88813bc00000', 'k');
     set('RAX', kaddr(TOP_A - 0xa8), 'k');
     set('RDI', kaddr(TOP_A - 0xa8), 'k');
-    snap({ ph: 1, code: 'entry', hl: [1, 3, 4, 8, 9, 10], title: '엔트리 코드가 나머지 15개를 저장 → pt_regs 완성',
-      desc: '엔트리 코드가 <code>orig_ax</code>와 범용 레지스터 15개를 push한다. 하드웨어 프레임과 합친 168바이트가 <code>struct pt_regs</code>, 즉 <b>A의 사용자 모드 상태 전체</b>다. 저장한 뒤 RAX·RDI를 뺀 레지스터를 0으로 지워 투기적 실행 공격에 쓰이지 않게 하고, <code>swapgs</code>로 GS.base를 커널의 CPU별 영역으로 바꾼다. 마지막으로 pt_regs의 주소를 첫 인자(RDI)로 넘겨 C 핸들러를 부른다.' });
+    snap({ ph: 1, stg: 2, code: 'entry', hl: [1, 3, 4, 8, 9, 10], title: '엔트리 코드가 나머지 15개를 저장 → pt_regs 완성',
+      desc: '엔트리 코드가 <code>orig_ax</code>와 범용 레지스터 15개를 push한다. 하드웨어 프레임과 합친 168바이트가 <code>struct pt_regs</code>, 즉 <b>A의 사용자 모드 범용 레지스터와 복귀 정보</b>다(FPU와 FS/GS base는 여기에 없고, 14단계에서 따로 저장한다). 저장한 뒤 RAX·RDI를 뺀 레지스터를 0으로 지워 투기적 실행 공격에 쓰이지 않게 하고, <code>swapgs</code>로 GS.base를 커널의 CPU별 영역으로 바꾼다. 마지막으로 pt_regs의 주소를 첫 인자(RDI)로 넘겨 C 핸들러를 부른다.' });
 
     // 4. Scheduler tick decides A has had enough.
     set('RIP', SYM.handler, 'k');
+    CALLER.forEach(function (r) { set(r, '커널 임시값', 'k'); });
     s.flags.resched = true;
-    snap({ ph: 1, code: 'tick', hl: [2, 3, 7, 10, 11], title: '스케줄러 틱: A의 차례가 끝났다',
-      desc: '타이머 핸들러가 스케줄러 틱을 실행한다. EEVDF(6.6부터 쓰는 공정 스케줄러)는 A의 가상 실행 시간(<code>vruntime</code>)이 데드라인을 넘었는지 본다. 넘었고 다른 태스크도 기다리고 있으니 <b>TIF_NEED_RESCHED 플래그만 세운다</b>. 아직 아무것도 바꾸지 않았다.' });
+    snap({ ph: 1, stg: 3, code: 'tick', hl: [2, 3, 7, 10, 11], title: '스케줄러 틱: A의 차례가 끝났다',
+      desc: '타이머 핸들러가 스케줄러 틱을 실행한다. EEVDF(6.6부터 쓰는 공정 스케줄러)는 A의 가상 실행 시간(<code>vruntime</code>)이 데드라인을 넘었는지 본다. 넘었고 다른 태스크도 기다리고 있으니 <b>TIF_NEED_RESCHED 플래그만 세운다</b>. 아직 아무것도 바꾸지 않았다. C 코드가 돌기 시작했으니 RAX·RCX 같은 호출자 저장 레지스터는 이제 커널의 임시값으로 채워진다.' });
 
     // 5. On the way out: schedule().
     push('a', fa[3]);
@@ -481,7 +995,7 @@
     set('RSP', kaddr(TOP_A - 0x1b8), 'k');
     set('RFLAGS', '0000000000000246', 'k');
     s.irq = 1;
-    snap({ ph: 2, code: 'exitloop', hl: [5, 6], title: '사용자 모드로 돌아가기 직전, schedule()',
+    snap({ ph: 2, stg: 3, code: 'exitloop', hl: [5, 6], title: '사용자 모드로 돌아가기 직전, schedule()',
       desc: '핸들러가 끝나고 사용자 모드로 돌아가려는 길목에서 커널은 플래그를 확인한다. <code>TIF_NEED_RESCHED</code>가 서 있으니 인터럽트를 다시 켠 상태(IF=1)로 <code>schedule()</code>을 부른다. 여기서부터는 평범한 C 함수 호출이라 A의 커널 스택에 호출 프레임이 쌓인다.' });
 
     // 6. pick_next_task -> B.
@@ -489,12 +1003,12 @@
     set('RFLAGS', '0000000000000046', 'k');
     s.irq = 0;
     s.flags.resched = false;
-    snap({ ph: 2, code: 'schedule', hl: [0, 1, 5, 7], title: '__schedule(): 다음은 B',
+    snap({ ph: 2, stg: 3, code: 'schedule', hl: [0, 1, 5, 7], title: '__schedule(): 다음은 B',
       desc: '<code>__schedule()</code>은 런큐 락을 잡으며 인터럽트를 다시 끈다. <code>pick_next_task()</code>가 B를 고른다. EEVDF는 아직 공정한 몫을 다 받지 못한(eligible) 태스크들 중 가상 데드라인이 가장 이른 것을 고른다. 이어서 <code>context_switch(rq, prev=A, next=B)</code>로 넘어간다. 이 함수는 <code>__schedule()</code> 안에 인라인으로 펼쳐지므로 실제 call은 없다.' });
 
     // 7. CR3.
     set('CR3', CR3.b, 'b');
-    snap({ ph: 3, code: 'ctx', hl: [6], title: '주소 공간 교체: CR3 ← B의 페이지 테이블',
+    snap({ ph: 3, stg: 4, code: 'ctx', hl: [6], title: '주소 공간 교체: CR3 ← B의 페이지 테이블',
       desc: '<code>switch_mm_irqs_off()</code>가 CR3에 B의 최상위 페이지 테이블 주소를 쓴다. 이 순간부터 사용자 영역 주소는 B의 메모리를 가리킨다. 그래도 커널이 멀쩡히 돌아가는 건 <b>모든 프로세스의 페이지 테이블이 커널 영역을 똑같이 매핑</b>하기 때문이다. 낮은 12비트의 PCID(여기선 2) 덕분에, 이 CPU가 B의 주소 공간을 최근에 썼고 그 뒤로 무효화가 없었다면 TLB를 비우지 않는다(CR3에 "비우지 마" 비트를 세워 쓴다). 같은 프로세스의 스레드끼리 바꿀 때는 mm이 같아 이 단계를 아예 건너뛴다.' });
 
     // 8. call __switch_to_asm.
@@ -503,27 +1017,27 @@
     set('RIP', SYM.swasm, 'k');
     set('RDI', TASK.a, 'k');
     set('RSI', TASK.b, 'k');
-    snap({ ph: 4, code: 'ctx', hl: [10], title: 'switch_to(): call이 복귀 주소를 push',
+    snap({ ph: 4, stg: 2, code: 'ctx', hl: [10], title: 'switch_to(): call이 복귀 주소를 push',
       desc: '<code>switch_to()</code> 매크로는 <code>__switch_to_asm(prev, next)</code>를 호출한다. 호출 규약에 따라 첫 인자(A의 <code>task_struct</code> 주소)는 RDI, 둘째 인자(B)는 RSI에 담긴다. <code>call</code> 명령이 <b>돌아올 주소(context_switch 안, switch_to 바로 다음)</b>를 A의 스택에 push한다. A가 나중에 다시 선택되면 정확히 이 주소로 돌아온다.' });
 
     // 9. push callee-saved.
     push('a', fa[5]);
     CALLEE.forEach(function (r) { set(r, KERN_SAVED.a[r], 'k'); });
     set('RSP', kaddr(TOP_A - 0x1f0), 'k');
-    snap({ ph: 4, code: 'swasm', hl: [0, 1, 2, 3, 4, 5], title: '피호출자 저장 레지스터 6개 push',
+    snap({ ph: 4, stg: 2, code: 'swasm', hl: [0, 1, 2, 3, 4, 5], title: '피호출자 저장 레지스터 6개 push',
       desc: '<code>rbp, rbx, r12–r15</code>만 저장한다. System V AMD64 호출 규약에서 이 여섯 개는 "호출된 쪽이 보존해야 하는" 레지스터다. 나머지(rax, rcx, rdx, rsi, rdi, r8–r11)는 호출한 쪽이 이미 망가질 것을 각오한 값이라 저장할 필요가 없다. <b>커널 입장에서 컨텍스트 스위치는 그냥 함수 호출 하나</b>로 보이게 설계되어 있다.' });
 
     // 10. save RSP into A.thread.sp.
     s.sp.a = kaddr(TOP_A - 0x1f0);
     s.spValid.a = true;
-    snap({ ph: 4, code: 'swasm', hl: [6], title: 'A.thread.sp ← RSP',
+    snap({ ph: 4, stg: 2, code: 'swasm', hl: [6], title: 'A.thread.sp ← RSP',
       desc: '현재 스택 꼭대기 주소를 A의 <code>task_struct.thread.sp</code>에 적는다. A의 모든 상태가 이제 "커널 스택 + 이 포인터 하나"로 요약된다. A를 다시 깨우려면 이 값만 RSP에 넣으면 된다.' });
 
     // 11. THE switch.
     set('RSP', s.sp.b, 'b');
     s.rspOn = 'b';
     s.stacks.b.forEach(function (f) { f.dim = false; });
-    snap({ ph: 4, code: 'swasm', hl: [7, 8, 9, 10], title: '★ RSP ← B.thread.sp: 스택이 바뀌는 순간',
+    snap({ ph: 4, stg: 4, code: 'swasm', hl: [7, 8, 9, 10], title: '★ RSP ← B.thread.sp: 스택이 바뀌는 순간',
       desc: '<b>컨텍스트 스위치의 본체는 이 <code>mov</code> 한 줄이다.</b> RIP는 여전히 같은 <code>__switch_to_asm</code> 안이지만, 이제부터 pop과 ret이 읽는 스택은 B의 것이다. 이어서 스택 보호용 카나리 값도 B의 것으로 바꾸고, Spectre 대응으로 리턴 스택 버퍼(RSB)를 채운다.' });
 
     // 12. pop B's callee-saved.
@@ -532,7 +1046,7 @@
     s.spValid.b = false;
     CALLEE.forEach(function (r) { set(r, KERN_SAVED.b[r], 'b'); });
     set('RSP', kaddr(TOP_B - 0x1c0), 'b');
-    snap({ ph: 4, code: 'swasm', hl: [11, 12, 13, 14, 15, 16], title: 'B의 피호출자 저장 레지스터 6개 pop',
+    snap({ ph: 4, stg: 4, code: 'swasm', hl: [11, 12, 13, 14, 15, 16], title: 'B의 피호출자 저장 레지스터 6개 pop',
       desc: 'B가 예전에 멈출 때 push해 둔 여섯 값을 거꾸로 pop한다. <code>rbp, rbx, r12–r15</code>가 B의 커널 코드가 쓰던 값으로 돌아왔다(주황 점).' });
 
     // 13. __switch_to: FPU, FS, per-CPU.
@@ -542,15 +1056,15 @@
     s.pcpu.current = 'b';
     s.pcpu.top = 'b';
     s.flags.fpu = true;
-    snap({ ph: 4, code: 'swc', hl: [1, 2, 5, 7, 8, 9], title: 'jmp __switch_to: 나머지 상태 정리',
-      desc: 'C 함수 <code>__switch_to()</code>가 나머지를 맞춘다. A의 FPU/SIMD 레지스터는 <code>XSAVE</code>로 A의 <code>fpstate</code>에 저장한다. FS.base(스레드 로컬 저장소 포인터)는 B의 값으로 바꾼다. CPU별 변수 <code>current_task</code>와 <code>top_of_stack</code>도 B로 바꾼다. B의 FPU 값은 <b>지금 바로 복원하지 않고</b> <code>TIF_NEED_FPU_LOAD</code> 표시만 해 둔다(5.2부터). 사용자 모드로 돌아가기 전에는 커널이 FPU를 쓰지 않으니 미뤄도 된다.' });
+    snap({ ph: 4, stg: 4, also: 2, code: 'swc', hl: [1, 2, 5, 7, 8, 9], title: 'jmp __switch_to: A의 나머지 저장, B의 나머지 복원',
+      desc: 'C 함수 <code>__switch_to()</code>가 나머지를 맞춘다. A의 FPU/SIMD 레지스터는 <code>XSAVE</code>로 A의 <code>fpstate</code>에, A의 FS/GS base는 <code>thread.fsbase</code>/<code>gsbase</code>에 저장한다(교과서의 ③). 그리고 FS.base(스레드 로컬 저장소 포인터)를 B의 값으로 바꾼다. CPU별 변수 <code>current_task</code>와 <code>top_of_stack</code>도 B로 바꾼다. B의 FPU 값은 <b>지금 바로 복원하지 않고</b> <code>TIF_NEED_FPU_LOAD</code> 표시만 해 둔다(5.2부터). 사용자 모드로 돌아가기 전에는 커널이 FPU를 쓰지 않으니 미뤄도 된다.' });
 
     // 14. ret into B's context_switch.
     var retB = s.stacks.b[s.stacks.b.length - 1];
     retB.gone = true;
     set('RSP', kaddr(TOP_B - 0x1b8), 'b');
     set('RIP', SYM.ctx, 'b');
-    snap({ ph: 4, code: 'ctx', hl: [11, 12], title: 'ret: B는 자기가 부른 switch_to()에서 돌아온다',
+    snap({ ph: 4, stg: 4, code: 'ctx', hl: [11, 12], title: 'ret: B는 자기가 부른 switch_to()에서 돌아온다',
       desc: '<code>__switch_to()</code>의 <code>ret</code>이 B 스택의 복귀 주소를 pop한다. B 입장에서는 <b>예전에 자기가 호출한 <code>switch_to()</code>가 이제야 리턴</b>한 것이다. 그 사이 무슨 일이 있었는지 B는 모른다. 갓 생성된 태스크라면 이 자리에 <code>copy_thread()</code>가 미리 넣어 둔 <code>ret_from_fork_asm</code> 주소가 있어 그리로 간다.' });
 
     // 15. back to the exit path: FPU restore and POP_REGS.
@@ -564,7 +1078,7 @@
     s.flags.fpu = false;
     set('RSP', kaddr(TOP_B - 0x28), 'b');
     set('RIP', SYM.exit, 'k');
-    snap({ ph: 5, code: 'exit', hl: [1, 2], title: 'schedule()에서 빠져나와 pt_regs 복원',
+    snap({ ph: 5, stg: 4, code: 'exit', hl: [1, 2], title: 'schedule()에서 빠져나와 pt_regs 복원',
       desc: 'B는 <code>schedule()</code>에서 리턴해 원래 가던 길, 즉 사용자 모드로 돌아가는 길을 마저 간다. <code>finish_task_switch()</code>가 런큐 락을 풀며 인터럽트를 켜고, 사용자 모드로 나가기 직전에 다시 끈다. <code>TIF_NEED_FPU_LOAD</code>가 서 있으니 <code>XRSTOR</code>로 B의 FPU 값을 넣는다. 이어서 <code>POP_REGS</code>가 pt_regs에서 범용 레지스터 15개를 꺼낸다.' });
 
     // 16. swapgs + iretq.
@@ -575,39 +1089,88 @@
     s.rspOn = null;
     s.mode = 3;
     s.irq = 1;
-    snap({ ph: 5, code: 'exit', hl: [3, 4], title: 'swapgs; iretq: B가 사용자 모드로',
-      desc: '<code>swapgs</code>로 GS.base를 사용자 값으로 되돌리고, <code>iretq</code>가 하드웨어 프레임 다섯 칸을 pop한다. RIP·RSP·RFLAGS·CS·SS가 B의 값이 되는 순간 CPU는 사용자 모드로 내려간다. <b>B는 예전에 인터럽트를 맞은 그 명령 바로 다음부터</b>, 아무 일도 없었던 것처럼 실행을 이어간다. 레지스터를 보면 전부 주황 점이다.' });
+    snap({ ph: 5, stg: 5, code: 'exit', hl: [3, 4], title: 'swapgs; iretq: B가 사용자 모드로',
+      desc: '<code>swapgs</code>로 GS.base를 사용자 값으로 되돌리고, <code>iretq</code>가 하드웨어 프레임 다섯 칸을 pop한다. RIP·RSP·RFLAGS·CS·SS가 B의 값이 되는 순간 CPU는 사용자 모드로 내려간다. <b>B는 저장해 둔 RIP, 즉 예전에 인터럽트를 맞은 바로 그 지점부터</b> 아무 일도 없었던 것처럼 실행을 이어간다. 레지스터를 보면 전부 B의 값(주황 B)이다.' });
 
     return steps;
+  }
+
+  // "4, 9–11" for the steps that belong to one stage.
+  function stageRanges(steps, k) {
+    var out = [], start = -1;
+    for (var i = 0; i <= steps.length; i++) {
+      var on = i < steps.length && (steps[i].meta.stg === k || steps[i].meta.also === k);
+      if (on && start < 0) start = i;
+      if (!on && start >= 0) {
+        out.push(start === i - 1 ? String(start + 1) : (start + 1) + '–' + i);
+        start = -1;
+      }
+    }
+    return out.join(', ');
   }
 
   function buildStepper(fig) {
     var steps = buildSteps();
     var root = h('div', 'st');
-    var phases = h('div', 'st-phases');
-    var phaseBtns = PHASES.map(function (p, i) {
-      var b = h('button', 'csv-phase', esc(p));
+
+    // Zoomed-out view: the textbook's six boxes. Zoomed in, they shrink to a strip.
+    var map = h('div', 'st-map');
+    var mapHead = h('div', 'st-map-head');
+    mapHead.appendChild(h('div', 'st-map-text',
+      '<span class="st-map-title">큰 그림: 교과서의 여섯 칸</span>' +
+      '<span class="st-map-sub">칸을 누르면 그 부분을 레지스터 단으로 확대한다</span>'));
+    var zoomOutBtn = h('button', 'csv-btn st-zoomout', icon('-') + '큰 그림으로');
+    zoomOutBtn.type = 'button';
+    mapHead.appendChild(zoomOutBtn);
+    map.appendChild(mapHead);
+    var stagesEl = h('div', 'st-stages');
+    var lens = h('div', 'st-lens', icon(''));
+    lens.setAttribute('aria-hidden', 'true');
+    stagesEl.appendChild(lens);
+    var firstOf = [];
+    var KIND = ['a', 'k', 'a', 'k', 'b', 'b'];
+    var stageBtns = STAGES.map(function (sg, k) {
+      for (var i = 0; i < steps.length; i++) if (steps[i].meta.stg === k) { firstOf[k] = i; break; }
+      var b = h('button', 'st-stage s-' + KIND[k],
+        '<span class="num csv-num">' + (k + 1) + '</span><span class="nm">' + esc(sg[0]) + '</span>' +
+        '<span class="sub">' + esc(sg[1]) + '</span><span class="steps">' + stageRanges(steps, k) + '단계 ' + icon('+') + '</span>');
       b.type = 'button';
+      b.setAttribute('aria-label', (k + 1) + '번 칸 ' + sg[0] + ' (' + stageRanges(steps, k) + '단계) 확대해서 보기');
       b.addEventListener('click', function () {
-        for (var k = 0; k < steps.length; k++) if (steps[k].meta.ph === i) { stop(); go(k); return; }
+        if (root.classList.contains('is-zoomed')) { stop(); go(firstOf[k]); }
+        else zoomIn(k, b);
       });
-      phases.appendChild(b);
+      stagesEl.appendChild(b);
       return b;
     });
-    root.appendChild(phases);
+    map.appendChild(stagesEl);
+    var mapFoot = h('div', 'st-map-foot');
+    mapFoot.appendChild(h('p', 'st-map-note',
+      '교과서에서는 ③ 저장과 ⑤ 복원이 한 칸씩이지만 리눅스에서는 여러 번에 나뉜다. ' +
+      '사용자 모드의 범용 레지스터는 <b>커널에 들어오자마자</b>(4단계), 커널 자신의 레지스터는 <b>스위치 직전에</b>(9–11단계), ' +
+      'FPU와 FS/GS base는 스택을 바꾼 뒤(14단계) 저장한다. ' +
+      '주소 공간(CR3)은 스택보다 먼저 바꾼다(8단계).'));
+    var zoomInBtn = h('button', 'csv-btn is-primary', icon('+') + '처음부터 확대해서 보기');
+    zoomInBtn.type = 'button';
+    zoomInBtn.addEventListener('click', function () { zoomIn(0, stagesEl); });
+    mapFoot.appendChild(zoomInBtn);
+    map.appendChild(mapFoot);
+    root.appendChild(map);
+
+    var detail = h('div', 'st-detail');
     var prog = h('div', 'st-progress', '<span></span>');
-    root.appendChild(prog);
+    detail.appendChild(prog);
     var head = h('div', 'st-stephead');
     var count = h('span', 'st-count');
     var title = h('span', 'st-title');
     head.appendChild(count);
     head.appendChild(title);
-    root.appendChild(head);
+    detail.appendChild(head);
     var desc = h('div', 'st-desc');
     desc.setAttribute('aria-live', 'polite');
-    root.appendChild(desc);
+    detail.appendChild(desc);
     var status = h('div', 'st-status');
-    root.appendChild(status);
+    detail.appendChild(status);
 
     var grid = h('div', 'st-grid');
     var regPanel = h('div', 'st-panel regs', '<h5>CPU 레지스터 <small>값은 예시</small></h5>');
@@ -622,12 +1185,12 @@
     grid.appendChild(regPanel);
     grid.appendChild(stA);
     grid.appendChild(stB);
-    root.appendChild(grid);
+    detail.appendChild(grid);
 
     var mem = h('div', 'st-mem');
-    root.appendChild(mem);
+    detail.appendChild(mem);
     var code = h('div', 'st-code');
-    root.appendChild(code);
+    detail.appendChild(code);
 
     var ctr = h('div', 'st-controls');
     var left = h('div', 'csv-row');
@@ -640,22 +1203,28 @@
     left.appendChild(resetBtn);
     ctr.appendChild(left);
     ctr.appendChild(h('span', 'st-hint', '← → 키로도 넘길 수 있다'));
-    root.appendChild(ctr);
+    detail.appendChild(ctr);
+    root.appendChild(detail);
     root.tabIndex = -1;
     mount(fig, root);
 
     var idx = -1, timer = 0;
 
     function own(o) { return o ? ' own-' + o : ''; }
+    function ownMark(o) {
+      var t = { a: ['A', 'A의 값'], b: ['B', 'B의 값'], k: ['K', '커널의 값'], z: ['0', '지워진 값'] }[o];
+      return t ? '<span class="o" title="' + t[1] + '"><span aria-hidden="true">' + t[0] + '</span><span class="csv-sr">' + t[1] + '</span></span>' : '<span class="o"></span>';
+    }
 
     function renderRegs(st, prev) {
       regList.innerHTML = '';
       REG_ROWS.forEach(function (row) {
         var name = row[0], r = st.regs[name];
         var el = h('div', 'st-reg' + (row[1] ? ' sep' : '') + own(r[1]));
-        var val = name === 'FPU' ? r[0] : grp(r[0]);
-        el.innerHTML = '<span class="n">' + name + '</span><span class="v" title="' + esc(r[0]) + '">' + esc(val) +
-          '</span><span class="o" aria-hidden="true"></span>';
+        var val = /^[0-9a-f]+$/i.test(r[0]) ? grp(r[0]) : r[0];
+        var alias = row[2] ? '<i title="교과서의 ' + row[2] + '">' + row[2] + '</i>' : '';
+        el.innerHTML = '<span class="n">' + name + alias + '</span><span class="v" title="' + esc(r[0]) + '">' + esc(val) +
+          '</span>' + ownMark(r[1]);
         if (prev && (prev.regs[name][0] !== r[0] || prev.regs[name][1] !== r[1])) el.classList.add('is-changed');
         regList.appendChild(el);
       });
@@ -743,10 +1312,12 @@
       title.textContent = st.meta.title;
       desc.innerHTML = st.meta.desc;
       prog.firstChild.style.width = ((i + 1) / steps.length * 100) + '%';
-      phaseBtns.forEach(function (b, k) {
-        b.classList.toggle('is-active', k === st.meta.ph);
-        b.classList.toggle('is-done', k < st.meta.ph);
+      stageBtns.forEach(function (b, k) {
+        b.classList.toggle('is-active', k === st.meta.stg);
+        b.setAttribute('aria-current', k === st.meta.stg ? 'step' : 'false');
+        b.classList.toggle('is-also', k === st.meta.also);
       });
+      placeLens(st.meta.stg, true);
       renderStatus(st);
       renderRegs(st, prev);
       renderStack(stackA, st.stacks.a, 'a', st);
@@ -778,11 +1349,65 @@
     playBtn.addEventListener('click', function () { if (timer) stop(); else play(); });
     root.addEventListener('keydown', function (e) {
       if (e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
+      if (e.key === 'Escape' && root.classList.contains('is-zoomed')) { zoomOut(); e.preventDefault(); return; }
+      if (!root.classList.contains('is-zoomed')) return;
       if (e.key === 'ArrowRight') { stop(); go(idx + 1); e.preventDefault(); }
       if (e.key === 'ArrowLeft') { stop(); go(idx - 1); e.preventDefault(); }
     });
+
+    function placeLens(k, animate) {
+      var b = stageBtns[k];
+      if (!b || !b.offsetWidth) return;
+      lens.classList.toggle('no-anim', !animate);
+      lens.style.transform = 'translate(' + b.offsetLeft + 'px,' + b.offsetTop + 'px)';
+      lens.style.width = b.offsetWidth + 'px';
+      lens.style.height = b.offsetHeight + 'px';
+      lens.classList.add('is-on');
+    }
+
+    function keepTopVisible() {
+      var top = root.getBoundingClientRect().top;
+      if (top < 0) window.scrollBy(0, top - 90);
+    }
+
+    function zoomIn(k, fromEl) {
+      var r0 = fromEl.getBoundingClientRect();
+      root.classList.add('is-zoomed');
+      idx = -1;
+      go(firstOf[k]);
+      placeLens(steps[idx].meta.stg, false);
+      keepTopVisible();
+      root.focus({ preventScroll: true });
+      if (reduceMotion || !detail.animate) return;
+      var r1 = detail.getBoundingClientRect();
+      if (!r1.width || !r1.height) return;
+      detail.animate([
+        { transform: 'translate(' + (r0.left - r1.left) + 'px,' + (r0.top - r1.top) + 'px) scale(' + (r0.width / r1.width) + ',' + (r0.height / r1.height) + ')', opacity: 0 },
+        { transform: 'none', opacity: 1 }
+      ], { duration: 520, easing: 'cubic-bezier(.2,.75,.25,1)' });
+    }
+
+    function zoomOut() {
+      stop();
+      var k = idx >= 0 ? steps[idx].meta.stg : 0;
+      root.classList.remove('is-zoomed');
+      placeLens(k, false);
+      keepTopVisible();
+      stageBtns[k].focus({ preventScroll: true });
+      if (reduceMotion || !map.animate) return;
+      stageBtns.forEach(function (b, i) {
+        b.animate([{ opacity: 0, transform: 'scale(1.12)' }, { opacity: 1, transform: 'none' }],
+          { duration: 360, delay: i * 45, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'backwards' });
+      });
+    }
+
+    zoomOutBtn.addEventListener('click', zoomOut);
+    window.addEventListener('resize', function () {
+      if (idx >= 0 && lens.classList.contains('is-on')) placeLens(steps[idx].meta.stg, false);
+    });
     whenVisible(fig, function () {}, stop);
     go(0);
+    lens.classList.remove('is-on');
   }
 
   /* =====================================================================
@@ -793,16 +1418,16 @@
       hw: ['하드웨어 인터럽트 프레임', '커널 스택 맨 위 5칸 · CPU가 push · pt_regs의 끝부분'],
       pt: ['pt_regs', '커널 스택 맨 위 168B · 엔트리 코드가 push'],
       itf: ['inactive_task_frame', '커널 스택 · __switch_to_asm이 push (56B)'],
-      thr: ['task_struct.thread', 'sp, fsbase, gsbase, es/ds, pkru'],
+      thr: ['task_struct.thread', 'sp, fsbase·gsbase, fsindex·gsindex, es·ds, pkru'],
       fpu: ['fpstate (XSAVE 영역)', 'task_struct.thread.fpu · 수백 B ~ 10KB 이상'],
       mm: ['mm_struct', '주소 공간 · pgd와 PCID → CR3'],
       no: ['저장하지 않음', '스위치 시점엔 버려도 되는 값']
     };
     var GROUPS = [
-      ['제어', ['RIP', 'RSP', 'RFLAGS']],
+      ['제어 (교과서의 PC · SP · FR)', ['RIP', 'RSP', 'RFLAGS']],
       ['호출자 저장 (caller-saved)', ['RAX', 'RCX', 'RDX', 'RSI', 'RDI', 'R8', 'R9', 'R10', 'R11']],
       ['피호출자 저장 (callee-saved)', ['RBX', 'RBP', 'R12', 'R13', 'R14', 'R15']],
-      ['세그먼트 · 베이스', ['CS', 'SS', 'FS.base', 'GS.base']],
+      ['세그먼트 · 베이스', ['CS', 'SS', 'DS', 'ES', 'FS', 'GS', 'FS.base', 'GS.base']],
       ['주소 공간', ['CR3']],
       ['FPU · SIMD', ['XMM/YMM/ZMM', 'x87 · MXCSR', 'PKRU']]
     ];
@@ -814,6 +1439,10 @@
       RFLAGS: { user: 'hw', kern: 'no', text: '사용자 RFLAGS는 하드웨어 프레임에 있다. 64비트 <code>__switch_to_asm</code>은 RFLAGS를 따로 저장하지 않는다. 스위치는 항상 인터럽트가 꺼진 같은 상태에서 일어나기 때문이다.' },
       CS: { user: 'hw', kern: 'no', text: 'CS·SS는 하드웨어 프레임으로 저장·복원된다. <code>__switch_to()</code> 주석에도 "CS와 SS는 pt_regs로 처리되니 여기서 할 일이 없다"고 적혀 있다.' },
       SS: { user: 'hw', kern: 'no', text: 'CS·SS는 하드웨어 프레임으로 저장·복원된다. 64비트 모드에서 인터럽트로 권한이 바뀌면 SS는 널 셀렉터가 된다.' },
+      DS: { user: 'thr', kern: null, text: '64비트 모드에서 DS·ES는 주소 계산에 쓰이지 않는다(베이스를 0으로 본다). 그래도 셀렉터 값은 남아 있어서 <code>__switch_to()</code>가 <code>thread.ds</code>/<code>thread.es</code>에 저장하고, 이전·다음 값 중 하나라도 0이 아닐 때만 다시 넣는다. 64비트 프로그램은 보통 둘 다 0이라 대개 아무 일도 하지 않는다.' },
+      ES: { user: 'thr', kern: null, text: '64비트 모드에서 DS·ES는 주소 계산에 쓰이지 않는다(베이스를 0으로 본다). 그래도 셀렉터 값은 남아 있어서 <code>__switch_to()</code>가 <code>thread.ds</code>/<code>thread.es</code>에 저장하고, 이전·다음 값 중 하나라도 0이 아닐 때만 다시 넣는다. 64비트 프로그램은 보통 둘 다 0이라 대개 아무 일도 하지 않는다.' },
+      FS: { user: 'thr', kern: null, text: 'FS·GS 셀렉터 값은 <code>save_fsgs()</code>가 <code>thread.fsindex</code>/<code>thread.gsindex</code>에 저장한다. 64비트 프로그램은 보통 셀렉터가 0이고, 실제로 쓰는 것은 숨은 베이스 주소(FS.base, GS.base)다.' },
+      GS: { user: 'thr', kern: null, text: 'FS·GS 셀렉터 값은 <code>save_fsgs()</code>가 <code>thread.fsindex</code>/<code>thread.gsindex</code>에 저장한다. 64비트 프로그램은 보통 셀렉터가 0이고, 실제로 쓰는 것은 숨은 베이스 주소(FS.base, GS.base)다.' },
       'FS.base': { user: 'thr', kern: null, text: '스레드 로컬 저장소(TLS) 포인터다. glibc는 FS로 TLS를 찾는다. <code>save_fsgs()</code>가 thread.fsbase에 저장하고, <code>x86_fsgsbase_load()</code>가 다음 태스크의 값을 넣는다(FSGSBASE 명령 또는 MSR).' },
       'GS.base': { user: 'thr', kern: null, text: '사용자 GS.base는 thread.gsbase에 저장된다. 커널 모드에서 GS는 CPU별 데이터 영역을 가리키고, 진입·복귀 때 <code>swapgs</code>가 둘을 맞바꾼다.' },
       CR3: { user: 'mm', kern: null, text: 'CR3는 태스크가 아니라 <b>주소 공간(mm_struct)</b>에 속한다. 값을 저장하지 않고 다음 태스크의 <code>mm->pgd</code>와 PCID로 새로 만든다. 같은 프로세스의 스레드끼리는 mm이 같아 건드리지 않는다.' },
@@ -1211,6 +1840,8 @@
 
   var BUILDERS = {
     timeline: buildTimeline,
+    big: buildBig,
+    cpu: buildCpu,
     stepper: buildStepper,
     regmap: buildRegMap,
     tlb: buildTlb,
