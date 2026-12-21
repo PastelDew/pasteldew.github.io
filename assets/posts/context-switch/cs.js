@@ -256,12 +256,55 @@
     root._flies = [];
   }
 
+  // Autoplay indicators: play/pause button face, and a progress bar that
+  // flows toward the next step while playing, with a "playing" badge.
+  var PLAY_ICON = '<svg class="csv-ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg>';
+  var PAUSE_ICON = '<svg class="csv-ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.8h2.8v10.4H4zM9.2 2.8H12v10.4H9.2z" fill="currentColor"/></svg>';
+
+  function playFace(btn, playing) {
+    btn.innerHTML = playing ? PAUSE_ICON + '일시정지' : PLAY_ICON + '자동 재생';
+    btn.classList.toggle('is-playing', playing);
+  }
+
+  function progressRow() {
+    var row = h('div', 'csv-prog');
+    var bar = h('div', 'csv-prog-bar', '<span></span>');
+    var live = h('span', 'csv-live', '<i aria-hidden="true"></i>자동 재생 중');
+    live.setAttribute('aria-hidden', 'true');
+    var status = h('span', 'csv-sr');
+    status.setAttribute('role', 'status');
+    row.appendChild(bar);
+    row.appendChild(live);
+    row.appendChild(status);
+    return { el: row, fill: bar.firstChild, status: status, playing: false };
+  }
+
+  function setProgress(p, i, n, playing, delay) {
+    var f = p.fill, w = (i + 1) / n * 100;
+    p.el.classList.toggle('is-playing', !!playing);
+    if (!!playing !== p.playing) {
+      p.playing = !!playing;
+      p.status.textContent = playing ? '자동 재생을 시작했다' : '자동 재생을 멈췄다';
+    }
+    if (playing && i < n - 1 && !reduceMotion) {
+      f.style.transition = 'none';
+      f.style.width = w + '%';
+      void f.offsetWidth;
+      f.style.transition = 'width ' + delay + 'ms linear';
+      f.style.width = ((i + 2) / n * 100) + '%';
+    } else {
+      f.style.transition = 'width 0.35s ease';
+      f.style.width = w + '%';
+    }
+  }
+
   // Prev / play / next / reset buttons shared by the step figures.
   function stepControls(hint) {
     var ctr = h('div', 'st-controls');
     var row = h('div', 'csv-row');
     var prev = h('button', 'csv-btn', '← 이전');
-    var play = h('button', 'csv-btn is-primary', '자동 재생');
+    var play = h('button', 'csv-btn is-primary');
+    playFace(play, false);
     var next = h('button', 'csv-btn', '다음 →');
     var reset = h('button', 'csv-btn', '처음으로');
     [prev, play, next, reset].forEach(function (b) { b.type = 'button'; row.appendChild(b); });
@@ -271,7 +314,7 @@
   }
 
   // Step machine: go(i) renders, autoplay advances, keys move.
-  function stepper(root, n, ctl, render, delay) {
+  function stepper(root, n, ctl, render, delay, prog) {
     var idx = -1, timer = 0, touched = false;
     function go(i) {
       i = Math.max(0, Math.min(n - 1, i));
@@ -280,20 +323,23 @@
       render(i, forward);
       ctl.prev.disabled = i === 0;
       ctl.next.disabled = i === n - 1;
+      if (prog) setProgress(prog, i, n, !!timer, delay);
     }
     function stop() {
       clearInterval(timer);
       timer = 0;
-      ctl.play.textContent = '자동 재생';
+      playFace(ctl.play, false);
+      if (prog && idx >= 0) setProgress(prog, idx, n, false, delay);
     }
     function play() {
       if (timer) return;
       if (idx >= n - 1) go(0);
-      ctl.play.textContent = '일시정지';
+      playFace(ctl.play, true);
       timer = setInterval(function () {
-        if (idx >= n - 1) { stop(); return; }
         go(idx + 1);
+        if (idx >= n - 1) stop();
       }, delay);
+      if (prog) setProgress(prog, idx, n, true, delay);
     }
     ctl.prev.addEventListener('click', function () { touched = true; stop(); go(idx - 1); });
     ctl.next.addEventListener('click', function () { touched = true; stop(); go(idx + 1); });
@@ -390,6 +436,8 @@
       '<span><b class="csv-num">2</b>인터럽트</span><span><b class="csv-num">3</b>상태 저장</span>' +
       '<span><b class="csv-num">4</b>다음 태스크 선택</span><span><b class="csv-num">5</b>상태 복원</span>'));
 
+    var bgProg = progressRow();
+    root.appendChild(bgProg.el);
     var head = h('div', 'st-stephead');
     var count = h('span', 'st-count');
     var title = h('span', 'st-title');
@@ -479,7 +527,7 @@
       });
     }
 
-    var sm = stepper(root, S.length, ctl, render, 2600);
+    var sm = stepper(root, S.length, ctl, render, 2600, bgProg);
     sm.go(0);
     var seen = false;
     whenVisible(fig, function () {
@@ -596,6 +644,8 @@
     boardEl.appendChild(memBox);
     tb.appendChild(boardEl);
 
+    var cpProg = progressRow();
+    tb.appendChild(cpProg.el);
     var uop = h('div', 'cp-uop');
     tb.appendChild(uop);
     var narr = h('div', 'st-desc');
@@ -667,7 +717,7 @@
       cta.hidden = i !== steps.length - 1;
     }
 
-    var sm = stepper(tb, steps.length, ctl, render, 2400);
+    var sm = stepper(tb, steps.length, ctl, render, 2400, cpProg);
     sm.go(0);
 
     var mode = 'tb';
@@ -1158,8 +1208,9 @@
     root.appendChild(map);
 
     var detail = h('div', 'st-detail');
-    var prog = h('div', 'st-progress', '<span></span>');
-    detail.appendChild(prog);
+    var STEP_MS = 4200;
+    var prog = progressRow();
+    detail.appendChild(prog.el);
     var head = h('div', 'st-stephead');
     var count = h('span', 'st-count');
     var title = h('span', 'st-title');
@@ -1195,7 +1246,8 @@
     var ctr = h('div', 'st-controls');
     var left = h('div', 'csv-row');
     var prevBtn = h('button', 'csv-btn', '← 이전');
-    var playBtn = h('button', 'csv-btn is-primary', '자동 재생');
+    var playBtn = h('button', 'csv-btn is-primary');
+    playFace(playBtn, false);
     var nextBtn = h('button', 'csv-btn', '다음 →');
     [prevBtn, playBtn, nextBtn].forEach(function (b) { b.type = 'button'; left.appendChild(b); });
     var resetBtn = h('button', 'csv-btn', '처음으로');
@@ -1311,7 +1363,7 @@
       count.textContent = (i + 1) + ' / ' + steps.length;
       title.textContent = st.meta.title;
       desc.innerHTML = st.meta.desc;
-      prog.firstChild.style.width = ((i + 1) / steps.length * 100) + '%';
+      setProgress(prog, i, steps.length, !!timer, STEP_MS);
       stageBtns.forEach(function (b, k) {
         b.classList.toggle('is-active', k === st.meta.stg);
         b.setAttribute('aria-current', k === st.meta.stg ? 'step' : 'false');
@@ -1331,16 +1383,19 @@
     function stop() {
       clearInterval(timer);
       timer = 0;
-      playBtn.textContent = '자동 재생';
+      playFace(playBtn, false);
+      if (idx >= 0) setProgress(prog, idx, steps.length, false, STEP_MS);
     }
 
     function play() {
+      if (timer) return;
       if (idx >= steps.length - 1) go(0);
-      playBtn.textContent = '일시정지';
+      playFace(playBtn, true);
       timer = setInterval(function () {
-        if (idx >= steps.length - 1) { stop(); return; }
         go(idx + 1);
-      }, 4200);
+        if (idx >= steps.length - 1) stop();
+      }, STEP_MS);
+      setProgress(prog, idx, steps.length, true, STEP_MS);
     }
 
     prevBtn.addEventListener('click', function () { stop(); go(idx - 1); });
