@@ -19,6 +19,7 @@ layout: default
           {% if page.author %}<span class="meta__item"><i class="far fa-user"></i>{{ page.author }}</span>{% endif %}
           <span class="meta__item"><i class="far fa-calendar"></i><time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: '%Y.%m.%d' }}</time></span>
           <span class="meta__item"><i class="far fa-clock"></i>{% include read_time.html content=page.content %}</span>
+          {% if page.ai_generated %}<span class="meta__item ai-badge"><i class="fas fa-robot"></i>AI 작성</span>{% endif %}
         </div>
       </div>
     </div>
@@ -28,6 +29,16 @@ layout: default
 <main class="page-body">
   <div class="container">
     <article class="sheet post-content">
+
+      {% if page.ai_generated %}
+      <aside class="ai-note" role="note">
+        <span class="ai-note__icon" aria-hidden="true"><i class="fas fa-robot"></i></span>
+        <div class="ai-note__body">
+          <strong>AI가 작성한 글입니다</strong>
+          <span>{{ page.ai_note | default: "이 글은 AI가 작성했습니다." }}</span>
+        </div>
+      </aside>
+      {% endif %}
 
       {{ content }}
 

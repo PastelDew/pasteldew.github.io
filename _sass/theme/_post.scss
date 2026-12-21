@@ -391,3 +391,53 @@ figure.highlight {
         transform-origin: 0 50%;
     }
 }
+
+// "Written by AI" marks: front matter ai_generated: true (and optional ai_note)
+.ai-note {
+    display: flex;
+    align-items: flex-start;
+    margin: 0 0 2em;
+    padding: 14px 18px;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--text);
+    background: var(--ai-soft);
+    border: 1px solid var(--ai-line);
+    border-radius: 14px;
+
+    strong {
+        display: block;
+        margin-bottom: 2px;
+        color: var(--ai);
+    }
+}
+
+.ai-note__icon {
+    flex: 0 0 auto;
+    margin: 2px 12px 0 0;
+    font-size: 18px;
+    color: var(--ai);
+}
+
+.ai-note__body {
+    min-width: 0;
+}
+
+header.masthead .post-heading .meta .ai-badge {
+    padding: 1px 10px;
+    color: #e4dcff;
+    background: rgba(152, 135, 239, 0.22);
+    border: 1px solid rgba(185, 168, 255, 0.4);
+    border-radius: 999px;
+}
+
+.tag--ai {
+    color: var(--ai);
+    background: var(--ai-soft);
+
+    svg,
+    i {
+        margin-right: 4px;
+        font-size: 0.9em;
+    }
+}

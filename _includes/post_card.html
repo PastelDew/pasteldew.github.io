@@ -25,6 +25,7 @@
     <div class="post-card__body">
       <div class="post-card__top">
         {% if card_topic != '' %}<span class="tag">{{ card_topic }}</span>{% endif %}
+        {% if card.ai_generated %}<span class="tag tag--ai" title="AI가 작성한 글"><i class="fas fa-robot"></i>AI</span>{% endif %}
         {% if card.subtitle %}<span>{{ card.subtitle }}</span>{% endif %}
       </div>
       <h3 class="post-card__title">{{ card.title }}</h3>
