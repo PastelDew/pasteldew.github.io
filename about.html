@@ -1,0 +1,88 @@
+---
+layout: page
+title: About
+heading: Hi, I'm HeeJun 👋
+eyebrow: about me
+description: 시스템 프로그래밍과 백엔드 개발을 주로 합니다. 로우레벨부터 애플리케이션까지 폭넓게 다루는 걸 좋아해요.
+sheet_class: about
+permalink: /about/
+background: /img/banner.png
+---
+{% assign me = site.data.profile %}
+
+<section class="about-intro">
+  <span class="about-avatar"><img src="{{ me.avatar }}" alt="{{ me.name }}" width="116" height="116"></span>
+  <div class="about-intro__body">
+    <h2 class="about-name">{{ me.name }}</h2>
+    <p class="about-meta">
+      <span><i class="fab fa-github"></i>@{{ me.handle }}</span>
+      <span><i class="fas fa-map-marker-alt"></i>{{ me.location }}</span>
+    </p>
+    <div class="about-actions">
+      {% if me.portfolio %}<a class="btn btn-primary" href="{{ me.portfolio.url }}"><i class="far fa-file-pdf"></i>{{ me.portfolio.label }}</a>{% endif %}
+      <a class="btn btn-ghost" href="https://github.com/{{ me.handle }}"><i class="fab fa-github"></i>GitHub</a>
+    </div>
+  </div>
+</section>
+
+<section class="about-section">
+  <h2 class="about-title">Tech Stack</h2>
+  <div class="stack">
+    {% for group in me.stack %}
+    <div class="stack-row">
+      <div class="stack-row__label"><i class="{{ group.icon }}"></i>{{ group.group }}</div>
+      <ul class="chips">
+        {% for item in group.items %}<li class="chip"{% if item.color %} style="--c: {{ item.color }}"{% endif %}>{{ item.name }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="about-section">
+  <h2 class="about-title">Projects</h2>
+  <ol class="timeline">
+    {% for project in me.projects %}
+    <li class="timeline__item">
+      <span class="timeline__year">{{ project.year }}</span>
+      <div class="project">
+        <h3 class="project__name">
+          {% if project.url %}<a href="{{ project.url }}">{{ project.name }}<i class="fab fa-github"></i></a>{% else %}{{ project.name }}{% endif %}
+        </h3>
+        <p class="project__summary">{{ project.summary }}</p>
+        {% if project.tags %}
+        <ul class="project__tags">{% for tag in project.tags %}<li class="tag">{{ tag }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="about-section">
+  <h2 class="about-title">Education</h2>
+  <ul class="edu">
+    {% for item in me.education %}
+    <li class="edu__item">
+      <span class="edu__icon"><i class="fas fa-graduation-cap"></i></span>
+      <span class="edu__text">
+        <strong>{{ item.degree }}</strong> in {{ item.field }}
+        {% if item.focus %}<span class="edu__focus">{{ item.focus }}</span>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="about-section">
+  <h2 class="about-title">Contact</h2>
+  <div class="contact-grid">
+    {% for item in me.contact %}
+    <a class="contact-card" href="{{ item.url }}">
+      <i class="{{ item.icon }}"></i>
+      <span class="contact-card__label">{{ item.label }}</span>
+      <span class="contact-card__value">{{ item.value }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>

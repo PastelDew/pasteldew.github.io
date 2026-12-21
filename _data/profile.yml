@@ -1,0 +1,80 @@
+# Content of the About page (about.html). Mirrors the GitHub profile README
+# at https://github.com/PastelDew/PastelDew — edit here to update the page.
+
+name: HeeJun Song
+handle: PastelDew
+avatar: https://avatars.githubusercontent.com/u/19669144?v=4&s=240
+location: Republic of Korea
+
+# color: brand colour of the dot on each chip (optional)
+stack:
+  - group: Systems
+    icon: fas fa-microchip
+    items:
+      - { name: C++, color: "#00599C" }
+      - { name: Multithreading }
+      - { name: Network Programming }
+  - group: Scripting
+    icon: fas fa-terminal
+    items:
+      - { name: Python, color: "#3776AB" }
+      - { name: Bash, color: "#4EAA25" }
+  - group: Web
+    icon: fas fa-globe
+    items:
+      - { name: JavaScript, color: "#F7DF1E" }
+      - { name: jQuery, color: "#0769AD" }
+      - { name: PHP, color: "#777BB4" }
+  - group: Database
+    icon: fas fa-database
+    items:
+      - { name: MySQL, color: "#4479A1" }
+      - { name: SQL Server, color: "#CC2927" }
+  - group: Environment & Tools
+    icon: fas fa-tools
+    items:
+      - { name: Linux, color: "#FCC624" }
+      - { name: Vim, color: "#019733" }
+      - { name: Docker, color: "#2496ED" }
+      - { name: Git, color: "#F05032" }
+      - { name: Jenkins, color: "#D24939" }
+
+projects:
+  - name: PDStereo
+    year: 2019
+    url: https://github.com/PastelDew/PDStereo
+    summary: Stereo image 기반 Mask R-CNN 객체 인식
+    tags: [Mask R-CNN, Stereo image]
+  - name: 5G-Simulator
+    year: 2016
+    url: https://github.com/PastelDew/5G-Simulator
+    summary: NS-3 기반 5G 시뮬레이션
+    tags: [NS-3]
+  - name: JEngine
+    year: 2014
+    summary: Java/OpenGL ES 기반 Android 게임 엔진
+    tags: [Java, OpenGL ES, Android]
+  - name: Chess
+    year: 2014
+    summary: C++/Win32 체스 게임
+    tags: [C++, Win32]
+  - name: Tetris
+    year: 2012
+    url: https://github.com/PastelDew/Tetris
+    summary: C#/WinForms 테트리스
+    tags: [C#, WinForms]
+
+education:
+  - degree: M.S.
+    field: Computer Engineering
+    focus: AI / Computer Vision
+  - degree: B.S.
+    field: Computer Engineering
+
+portfolio:
+  label: Portfolio (2022)
+  url: https://github.com/PastelDew/PastelDew/blob/main/assets/blob/main/portfolio_2022.pdf
+
+contact:
+  - { label: Email, value: hjsong@pdlab.kr, url: "mailto:hjsong@pdlab.kr", icon: far fa-envelope }
+  - { label: GitHub, value: github.com/PastelDew, url: "https://github.com/PastelDew", icon: fab fa-github }

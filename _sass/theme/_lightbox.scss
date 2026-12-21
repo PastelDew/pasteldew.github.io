@@ -1,0 +1,372 @@
+// Image viewer (assets/lightbox.js)
+.post-content img.is-zoomable {
+    cursor: zoom-in;
+
+    &:focus {
+        outline: none;
+    }
+
+    &:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+    }
+}
+
+// The image being viewed leaves a gap on the page, so it seems lifted out.
+.post-content img.is-lb-source {
+    visibility: hidden;
+}
+
+html.lb-lock {
+    overflow: hidden;
+}
+
+.lb {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2000;
+    color: #fff;
+    -webkit-tap-highlight-color: transparent;
+
+    &[hidden] {
+        display: none;
+    }
+
+    &:focus {
+        outline: none;
+    }
+
+    svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
+.lb__backdrop {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: rgba(5, 8, 16, 0.96);
+    opacity: 0;
+    transition: opacity 0.28s ease;
+}
+
+.lb.is-open .lb__backdrop {
+    opacity: 1;
+}
+
+.lb__stage {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 72px 88px 56px;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.lb.has-caption .lb__stage {
+    padding-bottom: 96px;
+}
+
+.lb__img {
+    display: block;
+    flex: none;
+    max-width: none;
+    margin: 0;
+    border-radius: 6px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+    transform-origin: 50% 50%;
+    will-change: transform;
+    cursor: zoom-in;
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    user-select: none;
+
+    &.is-animating {
+        transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.28s ease;
+    }
+}
+
+.lb.is-zoomed .lb__img {
+    border-radius: 0;
+    cursor: grab;
+}
+
+.lb.is-grabbing .lb__img {
+    cursor: grabbing;
+}
+
+// Toolbar, arrows and caption fade with the backdrop.
+.lb__top,
+.lb__nav,
+.lb__caption {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.lb.is-open .lb__top,
+.lb.is-open .lb__nav,
+.lb.is-open .lb__caption {
+    opacity: 1;
+}
+
+.lb.is-open.is-chrome-hidden .lb__top,
+.lb.is-open.is-chrome-hidden .lb__nav,
+.lb.is-open.is-chrome-hidden .lb__caption {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.lb__top {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px 12px 22px;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+// Controls take input only while the viewer is open and they are shown.
+.lb__nav {
+    pointer-events: none;
+}
+
+.lb.is-open:not(.is-chrome-hidden) .lb__top > *,
+.lb.is-open:not(.is-chrome-hidden) .lb__nav {
+    pointer-events: auto;
+}
+
+.lb__count {
+    font-family: $font-family-monospace;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.lb__tools {
+    display: flex;
+    align-items: center;
+    padding: 4px;
+    background: rgba(18, 24, 40, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+
+.lb__btn,
+.lb__nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    color: rgba(255, 255, 255, 0.86);
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    transition: color 0.15s ease, background-color 0.15s ease, opacity 0.2s ease;
+
+    &:focus {
+        outline: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid #7aa8ff;
+        outline-offset: 2px;
+    }
+
+    &:hover {
+        color: #fff;
+        text-decoration: none;
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.3;
+        background: transparent;
+    }
+}
+
+.lb__btn {
+    width: 40px;
+    height: 40px;
+}
+
+.lb__zoom {
+    width: auto;
+    min-width: 60px;
+    padding: 0 10px;
+    font-family: $font-family-monospace;
+    font-size: 12.5px;
+}
+
+.lb__sep {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.lb__nav {
+    position: absolute;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin-top: -26px;
+    background: rgba(18, 24, 40, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+
+    svg {
+        width: 24px;
+        height: 24px;
+    }
+}
+
+.lb__nav--prev {
+    left: 18px;
+}
+
+.lb__nav--next {
+    right: 18px;
+}
+
+.lb.is-single .lb__nav {
+    display: none;
+}
+
+.lb__caption {
+    position: absolute;
+    right: 5%;
+    bottom: 20px;
+    left: 5%;
+    text-align: center;
+    pointer-events: none;
+
+    span {
+        display: inline-block;
+        padding: 8px 16px;
+        font-size: 14.5px;
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.92);
+        background: rgba(18, 24, 40, 0.72);
+        border-radius: 12px;
+    }
+
+    span:empty {
+        display: none;
+    }
+}
+
+.lb__hint {
+    position: absolute;
+    right: 0;
+    bottom: 76px;
+    left: 0;
+    padding: 0 16px;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+
+    span {
+        display: inline-block;
+        padding: 8px 16px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: #fff;
+        background: rgba(47, 109, 246, 0.9);
+        border-radius: 999px;
+        box-shadow: 0 10px 30px -10px rgba(47, 109, 246, 0.8);
+    }
+
+    &.is-visible {
+        opacity: 1;
+    }
+}
+
+// Phones and touch screens: swipe instead of arrows, use the whole screen.
+@media (pointer: coarse), (max-width: 575.98px) {
+    .lb__stage {
+        padding: 64px 8px 76px;
+    }
+
+    .lb.has-caption .lb__stage {
+        padding-bottom: 88px;
+    }
+
+    .lb__nav {
+        top: auto;
+        bottom: 14px;
+        width: 44px;
+        height: 44px;
+        margin-top: 0;
+
+        svg {
+            width: 20px;
+            height: 20px;
+        }
+    }
+
+    .lb__nav--prev {
+        left: 10px;
+    }
+
+    .lb__nav--next {
+        right: 10px;
+    }
+
+    .lb__caption {
+        right: 64px;
+        bottom: 18px;
+        left: 64px;
+    }
+
+    .lb__hint {
+        bottom: 72px;
+    }
+
+    .lb__top {
+        padding: 10px 10px 10px 16px;
+    }
+
+    .lb__btn {
+        width: 38px;
+        height: 38px;
+    }
+
+    .lb__zoom {
+        min-width: 54px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lb__backdrop,
+    .lb__top,
+    .lb__nav,
+    .lb__caption,
+    .lb__hint {
+        transition: none;
+    }
+}

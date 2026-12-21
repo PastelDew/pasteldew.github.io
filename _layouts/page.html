@@ -8,7 +8,8 @@ layout: default
   <div class="container">
     <div class="heading-wrap">
       <div class="page-heading">
-        <h1>{{ page.title }}</h1>
+        {% if page.eyebrow %}<span class="eyebrow">{{ page.eyebrow }}</span>{% endif %}
+        <h1>{{ page.heading | default: page.title }}</h1>
         {% if page.description %}
         <span class="subheading">{{ page.description }}</span>
         {% endif %}
@@ -19,7 +20,7 @@ layout: default
 
 <main class="page-body">
   <div class="container">
-    <div class="sheet post-content">
+    <div class="sheet {{ page.sheet_class | default: 'post-content' }}">
 
       {{ content }}
 
