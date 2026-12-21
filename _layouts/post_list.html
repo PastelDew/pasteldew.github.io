@@ -2,58 +2,38 @@
 layout: default
 ---
 
-
 <!-- Page Header -->
-{% if page.background %}
-<header class="masthead" style="background-image: url('{{ page.background | prepend: site.baseurl | replace: '//', '/' }}')">
-  {% else %}
-  <header class="masthead">
-    {% endif %}
-    <div class="overlay"></div>
-    <div class="container">
-      <div class="row">
-        <div class="col-lg-8 col-md-10 mx-auto">
-          <div class="page-heading">
-            <h1>{{ page.title }}</h1>
-          </div>
-        </div>
-      </div>
-    </div>
-  </header>
-
+<header class="masthead"{% if page.background %} style="background-image: url('{{ page.background | prepend: site.baseurl | replace: '//', '/' }}')"{% endif %}>
+  <div class="overlay"></div>
   <div class="container">
-    <div class="row">
-      <div class="col-lg-8 col-md-10 mx-auto">
-
-        {{ content }}
-
-        <!-- Home Post List -->
-        {% for post in site.posts %}
-
-        <article class="post-preview">
-          <a href="{{ post.url | prepend: site.baseurl | replace: '//', '/' }}">
-            <h2 class="post-title">{{ post.title }}</h2>
-            {% if post.subtitle %}
-            <h3 class="post-subtitle">{{ post.subtitle }}</h3>
-            {% else %}
-            <h3 class="post-subtitle">{{ post.excerpt | strip_html | truncatewords: 15 }}</h3>
-            {% endif %}
-          </a>
-          <p class="post-meta">Posted by
-            {% if post.author %}
-            {{ post.author }}
-            {% else %}
-            {{ site.author }}
-            {% endif %}
-            on
-            {{ post.date | date: '%B %d, %Y' }} &middot; {% include read_time.html content=post.content %}            
-          </p>
-        </article>
-
-        <hr>
-
-        {% endfor %}
-
+    <div class="heading-wrap">
+      <div class="page-heading">
+        <span class="eyebrow">archive</span>
+        <h1>{{ page.title }}</h1>
+        <span class="subheading">{{ site.posts.size }} {% if site.posts.size == 1 %}post{% else %}posts{% endif %}, newest first</span>
       </div>
     </div>
   </div>
+</header>
+
+<main class="page-body">
+  <div class="container">
+    <section class="sheet sheet--list">
+
+      {{ content }}
+
+      {% assign posts_by_year = site.posts | group_by_exp: "post", "post.date | date: '%Y'" %}
+      {% for year in posts_by_year %}
+      <div class="archive-year">
+        <h2 class="archive-year__title">{{ year.name }}<small>{{ year.items.size }} {% if year.items.size == 1 %}post{% else %}posts{% endif %}</small></h2>
+        <div class="post-list">
+          {% for post in year.items %}
+          {% include post_card.html post=post %}
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+
+    </section>
+  </div>
+</main>

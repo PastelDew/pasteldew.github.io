@@ -1,2 +1,32 @@
-// Import Core Clean Blog SCSS
-@import "../assets/vendor/startbootstrap-clean-blog/scss/styles.scss";
+// Clean Blog variables, then our overrides, so Bootstrap compiles with them.
+@import "../assets/vendor/startbootstrap-clean-blog/scss/variables";
+
+$primary: #2f6df6;
+
+$font-family-base: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+    system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo",
+    "Noto Sans KR", "Malgun Gothic", "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", sans-serif;
+$headings-font-family: $font-family-base;
+$font-family-monospace: "JetBrains Mono", D2Coding, SFMono-Regular, Menlo, Monaco,
+    Consolas, "Liberation Mono", "Courier New", monospace;
+
+// Bootstrap + Clean Blog (same order as the vendor styles.scss)
+@import "../assets/vendor/bootstrap/scss/bootstrap";
+@import "../assets/vendor/startbootstrap-clean-blog/scss/global";
+@import "../assets/vendor/startbootstrap-clean-blog/scss/components/buttons";
+@import "../assets/vendor/startbootstrap-clean-blog/scss/components/navbar";
+@import "../assets/vendor/startbootstrap-clean-blog/scss/sections/contact";
+@import "../assets/vendor/startbootstrap-clean-blog/scss/sections/footer";
+@import "../assets/vendor/startbootstrap-clean-blog/scss/sections/masthead";
+@import "../assets/vendor/startbootstrap-clean-blog/scss/sections/post";
+
+// Site theme
+@import "theme/tokens";
+@import "theme/base";
+@import "theme/navbar";
+@import "theme/masthead";
+@import "theme/cards";
+@import "theme/post";
+@import "theme/syntax";
+@import "theme/footer";

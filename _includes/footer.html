@@ -1,75 +1,45 @@
 <!-- Footer -->
-
-<hr>
-
-<footer>
+<footer class="site-footer">
   <div class="container">
-    <div class="row">
-      <div class="col-lg-8 col-md-10 mx-auto">
-        <ul class="list-inline text-center">
-          {% if site.email %}
-          <li class="list-inline-item">
-            <a href="mailto:{{ site.email | encode_email }}">
-              <span class="fa-stack fa-lg">
-                <i class="fas fa-circle fa-stack-2x"></i>
-                <i class="far fa-envelope fa-stack-1x fa-inverse"></i>
-              </span>
-            </a>
-          </li>
-          {% endif %}
-          {% if site.twitter_username %}
-          <li class="list-inline-item">
-            <a href="https://twitter.com/{{ site.twitter_username }}">
-              <span class="fa-stack fa-lg">
-                <i class="fas fa-circle fa-stack-2x"></i>
-                <i class="fab fa-twitter fa-stack-1x fa-inverse"></i>
-              </span>
-            </a>
-          </li>
-          {% endif %}
-          {% if site.facebook_username %}
-          <li class="list-inline-item">
-            <a href="https://www.facebook.com/{{ site.facebook_username }}">
-              <span class="fa-stack fa-lg">
-                <i class="fas fa-circle fa-stack-2x"></i>
-                <i class="fab fa-facebook-f fa-stack-1x fa-inverse"></i>
-              </span>
-            </a>
-          </li>
-          {% endif %}
-          {% if site.linkedin_username %}
-          <li class="list-inline-item">
-            <a href="https://www.linkedin.com/in/{{ site.linkedin_username }}">
-              <span class="fa-stack fa-lg">
-                <i class="fas fa-circle fa-stack-2x"></i>
-                <i class="fab fa-linkedin fa-stack-1x fa-inverse"></i>
-              </span>
-            </a>
-          </li>
-          {% endif %}
-          {% if site.github_username %}
-          <li class="list-inline-item">
-            <a href="https://github.com/{{ site.github_username }}">
-              <span class="fa-stack fa-lg">
-                <i class="fas fa-circle fa-stack-2x"></i>
-                <i class="fab fa-github fa-stack-1x fa-inverse"></i>
-              </span>
-            </a>
-          </li>
-          {% endif %}
-          {% if site.instagram_username %}
-          <li class="list-inline-item">
-            <a href="https://instagram.com/{{ site.instagram_username }}">
-              <span class="fa-stack fa-lg">
-                <i class="fas fa-circle fa-stack-2x"></i>
-                <i class="fab fa-instagram fa-stack-1x fa-inverse"></i>
-              </span>
-            </a>
-          </li>
-          {% endif %}
-        </ul>
-        <p class="copyright text-muted">Copyright &copy; {{ site.author }} {{ 'now' | date: "%Y" }}</p>
-      </div>
-    </div>
+    <a class="footer-brand" href="{{"/" | relative_url }}"><span class="brand-mark" aria-hidden="true">S</span>{{ site.title | escape }}</a>
+    {% if site.description %}
+    <p class="footer-tagline">{{ site.description }}</p>
+    {% endif %}
+    <ul class="list-inline">
+      {% if site.email %}
+      <li class="list-inline-item">
+        <a class="social-btn" href="mailto:{{ site.email | encode_email }}" aria-label="Email"><i class="far fa-envelope"></i></a>
+      </li>
+      {% endif %}
+      {% if site.twitter_username %}
+      <li class="list-inline-item">
+        <a class="social-btn" href="https://twitter.com/{{ site.twitter_username }}" aria-label="Twitter"><i class="fab fa-twitter"></i></a>
+      </li>
+      {% endif %}
+      {% if site.facebook_username %}
+      <li class="list-inline-item">
+        <a class="social-btn" href="https://www.facebook.com/{{ site.facebook_username }}" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+      </li>
+      {% endif %}
+      {% if site.linkedin_username %}
+      <li class="list-inline-item">
+        <a class="social-btn" href="https://www.linkedin.com/in/{{ site.linkedin_username }}" aria-label="LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+      </li>
+      {% endif %}
+      {% if site.github_username %}
+      <li class="list-inline-item">
+        <a class="social-btn" href="https://github.com/{{ site.github_username }}" aria-label="GitHub"><i class="fab fa-github"></i></a>
+      </li>
+      {% endif %}
+      {% if site.instagram_username %}
+      <li class="list-inline-item">
+        <a class="social-btn" href="https://instagram.com/{{ site.instagram_username }}" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+      </li>
+      {% endif %}
+      <li class="list-inline-item">
+        <a class="social-btn" href="{{ "/feed.xml" | relative_url }}" aria-label="RSS"><i class="fas fa-rss"></i></a>
+      </li>
+    </ul>
+    <p class="copyright">&copy; {{ 'now' | date: "%Y" }} {{ site.author | default: site.title | escape }} &middot; Built with Jekyll</p>
   </div>
 </footer>

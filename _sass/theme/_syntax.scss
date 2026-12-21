@@ -1,0 +1,28 @@
+// Rouge token colours (dark code blocks in both themes).
+.highlight {
+    .c, .ch, .cd, .cm, .cpf, .c1, .cs { color: #7c8aa5; }
+    .cp { color: #c792ea; }
+    .err { color: #ff5370; }
+    .k, .kc, .kd, .kn, .kp, .kr, .kv { color: #c792ea; }
+    .kt { color: #ffcb6b; }
+    .o, .ow { color: #89ddff; }
+    .p, .pi { color: #a6b2c8; }
+    .m, .mb, .mf, .mh, .mi, .il, .mo, .mx { color: #f78c6c; }
+    .s, .sa, .sb, .sc, .dl, .sd, .s2, .sh, .sx, .s1, .ss { color: #c3e88d; }
+    .se, .si, .sr { color: #89ddff; }
+    .na { color: #ffcb6b; }
+    .nb, .bp { color: #82aaff; }
+    .nc, .nn, .ne { color: #ffcb6b; }
+    .nd { color: #c792ea; }
+    .nf, .fm { color: #82aaff; }
+    .nl { color: #f07178; }
+    .no { color: #f78c6c; }
+    .nt { color: #f07178; }
+    .nv, .vc, .vg, .vi, .vm { color: #f07178; }
+    .gd { color: #ff5370; }
+    .gi { color: #c3e88d; }
+    .gh, .gu { color: #82aaff; font-weight: 600; }
+    .ge { font-style: italic; }
+    .gs { font-weight: 700; }
+    .w { color: #4a5670; }
+}

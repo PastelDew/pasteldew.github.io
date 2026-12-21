@@ -1,0 +1,393 @@
+// Reading typography for posts and pages.
+.post-content {
+    font-size: 17.5px;
+    line-height: 1.85;
+    color: var(--text);
+
+    > :first-child,
+    > style:first-child + * {
+        margin-top: 0;
+    }
+
+    > :last-child {
+        margin-bottom: 0;
+    }
+
+    p {
+        margin: 0 0 1.35em;
+        line-height: 1.85;
+    }
+
+    a {
+        color: var(--accent);
+        text-decoration: underline;
+        text-decoration-color: var(--accent-line);
+        text-decoration-thickness: 1.5px;
+        text-underline-offset: 3px;
+
+        &:focus,
+        &:hover {
+            color: var(--accent-strong);
+            text-decoration-color: currentColor;
+        }
+    }
+
+    a.btn,
+    a.btn:focus,
+    a.btn:hover {
+        color: #fff;
+        text-decoration: none;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        margin: 2.1em 0 0.75em;
+        line-height: 1.4;
+        scroll-margin-top: 90px;
+    }
+
+    h1 {
+        padding-bottom: 0.45em;
+        font-size: 1.7em;
+        border-bottom: 1px solid var(--border);
+    }
+
+    h2 {
+        font-size: 1.42em;
+    }
+
+    h3 {
+        font-size: 1.2em;
+    }
+
+    h4,
+    h5,
+    h6 {
+        font-size: 1.05em;
+    }
+
+    strong {
+        font-weight: 700;
+        color: var(--text-strong);
+    }
+
+    ul,
+    ol {
+        margin: 0 0 1.35em;
+        padding-left: 1.4em;
+    }
+
+    li {
+        margin: 0.35em 0;
+
+        > ul,
+        > ol {
+            margin: 0.35em 0;
+        }
+    }
+
+    li::marker {
+        color: var(--accent);
+    }
+
+    blockquote {
+        margin: 1.75em 0;
+        padding: 1em 1.3em;
+        font-style: normal;
+        color: var(--text);
+        background: var(--quote-bg);
+        border-left: 4px solid var(--accent);
+        border-radius: 0 14px 14px 0;
+
+        p {
+            margin: 0.4em 0;
+        }
+
+        > :first-child {
+            margin-top: 0;
+        }
+
+        > :last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 1.75em auto;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        box-shadow: var(--shadow-md);
+    }
+
+    hr {
+        height: 1px;
+        margin: 2.5em 0;
+        border: 0;
+        background: var(--border);
+    }
+
+    table {
+        width: 100%;
+        margin: 1.75em 0;
+        font-size: 15px;
+        line-height: 1.6;
+        border-collapse: separate;
+        border-spacing: 0;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+    }
+
+    th,
+    td {
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+    }
+
+    th {
+        font-weight: 700;
+        color: var(--text-strong);
+        background: var(--surface-2);
+        white-space: nowrap;
+    }
+
+    tr:last-child td {
+        border-bottom: 0;
+    }
+
+    @media only screen and (max-width: 767.98px) {
+        font-size: 16px;
+        line-height: 1.8;
+
+        // Wide tables scroll sideways instead of overflowing the sheet.
+        table {
+            display: block;
+            overflow-x: auto;
+        }
+    }
+}
+
+// Inline code
+code,
+pre {
+    font-family: $font-family-monospace;
+    font-variant-ligatures: none;
+}
+
+:not(pre) > code {
+    padding: 0.15em 0.45em;
+    font-size: 0.86em;
+    color: var(--code-inline-fg);
+    background: var(--code-inline-bg);
+    border-radius: 6px;
+    word-break: break-word;
+}
+
+// Code blocks (kramdown + Rouge output). scripts.js adds the header bar.
+div.highlighter-rouge,
+figure.highlight {
+    position: relative;
+    margin: 1.75em 0;
+    overflow: hidden;
+    background: var(--code-bg);
+    border: 1px solid var(--code-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-md);
+
+    .highlight {
+        background: transparent;
+    }
+
+    pre {
+        margin: 0;
+        padding: 18px 22px;
+        overflow-x: auto;
+        font-size: 14px;
+        line-height: 1.7;
+        color: var(--code-fg);
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+    }
+
+    pre code {
+        padding: 0;
+        font-size: inherit;
+        color: inherit;
+        background: none;
+        white-space: pre;
+        word-break: normal;
+    }
+}
+
+.code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px 8px 16px;
+    font-family: $font-family-monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #8b97b0;
+    background: var(--code-head);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.code-head__left {
+    display: inline-flex;
+    align-items: center;
+}
+
+.code-dots {
+    display: inline-flex;
+    margin-right: 12px;
+
+    span {
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border-radius: 50%;
+        background: #ff5f57;
+
+        &:nth-child(2) {
+            background: #febc2e;
+        }
+
+        &:nth-child(3) {
+            background: #28c840;
+        }
+    }
+}
+
+.code-copy {
+    padding: 2px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #b8c3d9;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+
+    &:focus,
+    &:hover {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.1);
+        outline: none;
+    }
+
+    &.is-copied {
+        color: #7ee2a8;
+        border-color: rgba(126, 226, 168, 0.4);
+    }
+}
+
+// Previous / next post
+.post-nav {
+    display: flex;
+    max-width: 860px;
+    margin: 28px auto 0;
+}
+
+.post-nav__item {
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 18px 22px;
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+
+    &:focus,
+    &:hover {
+        color: inherit;
+        text-decoration: none;
+        border-color: var(--accent);
+        box-shadow: var(--shadow-md);
+        transform: translateY(-2px);
+
+        .post-nav__title {
+            color: var(--accent);
+        }
+    }
+}
+
+.post-nav__item--prev {
+    margin-right: 8px;
+}
+
+.post-nav__item--next {
+    margin-left: 8px;
+    text-align: right;
+}
+
+.post-nav__spacer {
+    flex: 1 1 0;
+}
+
+.post-nav__label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.post-nav__title {
+    display: block;
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-strong);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    transition: color 0.2s ease;
+}
+
+@media only screen and (max-width: 575.98px) {
+    .post-nav {
+        flex-direction: column;
+    }
+
+    .post-nav__spacer {
+        display: none;
+    }
+
+    .post-nav__item--prev,
+    .post-nav__item--next {
+        margin: 0 0 12px;
+    }
+}
+
+// Thin progress bar on posts
+.reading-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1040;
+    height: 3px;
+    pointer-events: none;
+
+    span {
+        display: block;
+        height: 100%;
+        background: linear-gradient(90deg, #7aa8ff, #2f6df6);
+        box-shadow: 0 0 10px rgba(47, 109, 246, 0.6);
+        transform: scaleX(0);
+        transform-origin: 0 50%;
+    }
+}

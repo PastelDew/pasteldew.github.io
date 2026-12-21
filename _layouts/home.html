@@ -3,64 +3,44 @@ layout: default
 ---
 
 <!-- Page Header -->
-{% if page.background %}
-<header class="masthead" style="background-image: url('{{ page.background | prepend: site.baseurl | replace: '//', '/' }}')">
-  {% else %}
-  <header class="masthead">
-    {% endif %}
-    <div class="overlay"></div>
-    <div class="container">
-      <div class="row">
-        <div class="col-lg-8 col-md-10 mx-auto">
-          <div class="page-heading">
-            <h1>{{ site.title }}</h1>
-            {% if site.description %}
-            <span class="subheading">{{ site.description }}</span>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    </div>
-  </header>
-
+<header class="masthead"{% if page.background %} style="background-image: url('{{ page.background | prepend: site.baseurl | replace: '//', '/' }}')"{% endif %}>
+  <div class="overlay"></div>
   <div class="container">
-    <div class="row">
-      <div class="col-lg-8 col-md-10 mx-auto">
-
-        {{ content }}
-
-        <!-- Home Post List -->
-        {% for post in site.posts limit : 5 %}
-
-        <article class="post-preview">
-          <a href="{{ post.url | prepend: site.baseurl | replace: '//', '/' }}">
-            <h2 class="post-title">{{ post.title }}</h2>
-            {% if post.subtitle %}
-            <h3 class="post-subtitle">{{ post.subtitle }}</h3>
-            {% else %}
-            <h3 class="post-subtitle">{{ post.excerpt | strip_html | truncatewords: 15 }}</h3>
-            {% endif %}
-          </a>
-          <p class="post-meta">Posted by
-            {% if post.author %}
-            {{ post.author }}
-            {% else %}
-            {{ site.author }}
-            {% endif %}
-            on
-            {{ post.date | date: '%B %d, %Y' }} &middot; {% include read_time.html content=post.content %}            
-          </p>
-        </article>
-
-        <hr>
-
-        {% endfor %}
-
-        <!-- Pager -->
-        <div class="clearfix">
-          <a class="btn btn-primary float-right" href="{{"/posts" | relative_url }}">View All Posts &rarr;</a>
-        </div>
-
+    <div class="heading-wrap">
+      <div class="site-heading">
+        <span class="eyebrow">devlog &middot; since {{ site.posts.last.date | date: '%Y' }}</span>
+        <h1>{{ site.title }}</h1>
+        {% if site.description %}
+        <p class="subheading">{{ site.description }}</p>
+        {% endif %}
       </div>
     </div>
   </div>
+</header>
+
+<main class="page-body">
+  <div class="container">
+    <section class="sheet sheet--list">
+
+      {{ content }}
+
+      <div class="list-head">
+        <h2>Recent posts</h2>
+        <span class="list-head__count">{{ site.posts.size }} {% if site.posts.size == 1 %}post{% else %}posts{% endif %}</span>
+      </div>
+
+      <div class="post-list">
+        {% for post in site.posts limit: 5 %}
+        {% include post_card.html post=post %}
+        {% endfor %}
+      </div>
+
+      {% if site.posts.size > 5 %}
+      <div class="list-foot">
+        <a class="btn btn-primary" href="{{"/posts" | relative_url }}">View all posts &rarr;</a>
+      </div>
+      {% endif %}
+
+    </section>
+  </div>
+</main>

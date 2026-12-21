@@ -37,6 +37,21 @@ sass:
   sass_dir: _sass
   style: compressed
 
+# Keep Obsidian templates out of the built site (Jekyll 3 replaces the
+# default exclude list, so the defaults are repeated here).
+exclude:
+  - obsidian_templates/
+  - .sass-cache/
+  - .jekyll-cache/
+  - gemfiles/
+  - Gemfile
+  - Gemfile.lock
+  - node_modules/
+  - vendor/bundle/
+  - vendor/cache/
+  - vendor/gems/
+  - vendor/ruby/
+
 # Exclude from processing.
 # The following items will not be processed, by default.
 # Any item listed under the `exclude:` key here will be automatically added to

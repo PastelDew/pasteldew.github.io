@@ -1,0 +1,43 @@
+{% comment %}
+  One row in a post list. Pass post=<post>.
+  Thumbnail: front matter `image`, else the first <img> in the post, else a generated tile.
+  Summary: front matter `description`, else the excerpt, else the start of the post.
+{% endcomment %}
+{% assign card = include.post %}
+{% assign card_thumb = card.image %}
+{% unless card_thumb %}
+  {% assign card_img_parts = card.content | split: '<img ' %}
+  {% if card_img_parts.size > 1 %}
+    {% assign card_src_parts = card_img_parts[1] | split: 'src="' %}
+    {% if card_src_parts.size > 1 %}
+      {% assign card_thumb = card_src_parts[1] | split: '"' | first %}
+    {% endif %}
+  {% endif %}
+{% endunless %}
+{% assign card_summary = card.description | default: card.excerpt | strip_html | strip %}
+{% if card_summary == '' %}
+  {% assign card_summary = card.content | strip_html | strip %}
+{% endif %}
+{% assign card_topic = '' %}
+{% for c in card.categories %}{% unless c == 'blog' %}{% if card_topic == '' %}{% assign card_topic = c %}{% endif %}{% endunless %}{% endfor %}
+<article class="post-card">
+  <a class="post-card__link" href="{{ card.url | relative_url }}">
+    <div class="post-card__body">
+      <div class="post-card__top">
+        {% if card_topic != '' %}<span class="tag">{{ card_topic }}</span>{% endif %}
+        {% if card.subtitle %}<span>{{ card.subtitle }}</span>{% endif %}
+      </div>
+      <h3 class="post-card__title">{{ card.title }}</h3>
+      <p class="post-card__excerpt">{{ card_summary | normalize_whitespace | truncate: 140 }}</p>
+      <div class="post-card__meta">
+        <span><i class="far fa-calendar"></i><time datetime="{{ card.date | date_to_xmlschema }}">{{ card.date | date: '%Y.%m.%d' }}</time></span>
+        <span><i class="far fa-clock"></i>{% include read_time.html content=card.content %}</span>
+      </div>
+    </div>
+    {% if card_thumb %}
+    <div class="post-card__thumb"><img src="{{ card_thumb | relative_url }}" alt="" loading="lazy"></div>
+    {% else %}
+    <div class="post-card__thumb post-card__thumb--placeholder" aria-hidden="true"><span>{% if card_topic != '' %}#{{ card_topic }}{% else %}#post{% endif %}</span></div>
+    {% endif %}
+  </a>
+</article>
